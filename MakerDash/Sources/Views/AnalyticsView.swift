@@ -19,7 +19,7 @@ struct AnalyticsView: View {
         switch mode { case .giorno: .day; case .settimana: .weekOfYear; case .mese: .month; case .anno: .year }
     }
     private func interval(_ off: Int) -> DateInterval {
-        let ref = cal.date(byAdding: comp, value: -off, to: Date())!
+        let ref = cal.date(byAdding: comp, value: -off, to: store.todayLabel)!
         return cal.dateInterval(of: comp, for: ref)!
     }
     private var current: DateInterval { interval(offset) }

@@ -295,7 +295,7 @@ final class StatsStore: ObservableObject {
         let prevDays = (acc.designDaily ?? [:]).keys.filter { $0 < day }.sorted()
         let prev = prevDays.last.flatMap { acc.designDaily?[$0] }
         let start = acc.designDayStart?[day] ?? [:]
-        let isToday = day == Self.dayString(Date())
+        let isToday = day == Self.dayString(todayLabel)
         return end.compactMap { id, e -> DesignDay? in
             guard let base = (isToday ? designAtMidnight(id) : nil) ?? prev?[id] ?? start[id] else { return nil }
             let g = e - base
