@@ -123,6 +123,10 @@ struct AnalyticsView: View {
                         }
                     }
                     .frame(height: 170)
+                    if offset == 0, mode == .giorno, let t = store.hourly.last.map({ Date(timeIntervalSince1970: TimeInterval($0.t)) }) {
+                        Text("Oggi: dati fino alle \(t.formatted(date: .omitted, time: .shortened)) (si aggiornano ogni 10 minuti; trascina in basso per ricaricare)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     Text("Tocca una barra o usa le frecce per cambiare periodo.")
                         .font(.caption2).foregroundStyle(.secondary)
                     if let first = store.firstRecordedDay {
@@ -153,6 +157,7 @@ struct AnalyticsView: View {
             }
             .navigationTitle("Analytics")
             .refreshable { await store.refresh() }
+            .task { await store.refreshIfStale(300) }
         }
     }
 

@@ -50,7 +50,7 @@ struct StatsView: View {
                 }
             }
             .refreshable { await store.refresh() }
-            .task { await store.refreshIfStale() }
+            .task { await store.refreshIfStale(300) }
         }
     }
 
