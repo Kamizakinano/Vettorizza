@@ -197,10 +197,12 @@ final class StatsStore: ObservableObject {
         guard let s = snapshot else { return 0 }
         let isFollowers = kp == \ProfileStats.followers
         // valore attuale: somma dei modelli (o follower del profilo)
-        let now: Double? = isFollowers ? Double(s.latest.followers) : designSum(kp, designs).map(Double.init)
+        var seen = Set<Int>()
+        let unique = designs.filter { seen.insert($0.id).inserted }
+        let now: Double? = isFollowers ? Double(s.latest.followers) : designSum(kp, unique).map(Double.init)
         // 1) base esatta dai controlli ogni 10 minuti (Kamy29)
         if handle.lowercased() == "kamy29", let h0 = hourlyValue(kp, at: dayStart) {
-            if let n = now, !designs.isEmpty || isFollowers { return max(0, Int((n - h0).rounded())) }
+            // stessa fonte per inizio e fine (controlli ogni 10 minuti): niente basi diverse
             if let last = hourly.last, let hl = hourlyValue(kp, at: Date(timeIntervalSince1970: TimeInterval(last.t))) {
                 return max(0, Int((hl - h0).rounded()))
             }
