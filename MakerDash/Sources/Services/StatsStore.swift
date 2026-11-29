@@ -111,12 +111,22 @@ final class StatsStore: ObservableObject {
         return []
     }() { didSet { gainsCache.removeAll() } }
 
+    @Published var hourlyError: String?
+
     func loadHourly() async {
-        var req = URLRequest(url: HourlyStore.url); req.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (d, _) = try? await URLSession.shared.data(for: req),
-              let f = try? JSONDecoder().decode(HourlyFile.self, from: d) else { return }
-        UserDefaults.standard.set(d, forKey: "hourly.Kamy29")
-        hourly = f.samples.sorted { $0.t < $1.t }
+        var c = URLComponents(url: HourlyStore.url, resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970)))]
+        var req = URLRequest(url: c.url!, timeoutInterval: 30)
+        req.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        do {
+            let (d, _) = try await URLSession.shared.data(for: req)
+            let f = try JSONDecoder().decode(HourlyFile.self, from: d)
+            UserDefaults.standard.set(d, forKey: "hourly.Kamy29")
+            hourly = f.samples.sorted { $0.t < $1.t }
+            hourlyError = nil
+        } catch {
+            hourlyError = "Dati ogni 10 minuti non scaricati: \(error.localizedDescription)"
+        }
     }
 
     /// Valore orario interpolato a una certa data (nil se non ci sono campioni entro 3 ore prima e dopo).

@@ -49,7 +49,11 @@ struct StatsView: View {
                     else { Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") } }
                 }
             }
-            .refreshable { await store.refresh() }
+            .refreshable {
+                async let h: Void = store.loadHourly()
+                async let r: Void = store.refresh()
+                _ = await (h, r)
+            }
             .task { await store.refreshIfStale(300) }
         }
     }

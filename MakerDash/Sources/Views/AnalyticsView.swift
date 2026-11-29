@@ -127,6 +127,7 @@ struct AnalyticsView: View {
                         Text("Oggi: dati fino alle \(t.formatted(date: .omitted, time: .shortened)) (si aggiornano ogni 10 minuti; trascina in basso per ricaricare)")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
+                    if let e = store.hourlyError { Text(e).font(.caption2).foregroundStyle(.red) }
                     Text("Tocca una barra o usa le frecce per cambiare periodo.")
                         .font(.caption2).foregroundStyle(.secondary)
                     if let first = store.firstRecordedDay {
@@ -156,8 +157,16 @@ struct AnalyticsView: View {
                 }.padding()
             }
             .navigationTitle("Analytics")
-            .refreshable { await store.refresh() }
-            .task { await store.refreshIfStale(300) }
+            .refreshable {
+                async let h: Void = store.loadHourly()
+                async let r: Void = store.refresh()
+                _ = await (h, r)
+            }
+            .task {
+                async let h: Void = store.loadHourly()
+                async let r: Void = store.refreshIfStale(300)
+                _ = await (h, r)
+            }
         }
     }
 
