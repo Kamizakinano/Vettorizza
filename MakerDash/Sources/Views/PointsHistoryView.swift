@@ -82,6 +82,9 @@ struct PointsHistoryView: View {
                     HStack {
                         Text(label(b.start)).font(.subheadline)
                         Spacer()
+                        if b.boosts > 0 {
+                            Label("\(b.boosts)", systemImage: "bolt.fill").font(.subheadline.monospacedDigit()).foregroundStyle(.yellow)
+                        }
                         Text("+\(b.income.formatted(.number.precision(.fractionLength(0...2))))")
                             .font(.subheadline.monospacedDigit()).foregroundStyle(.green)
                         if b.expense > 0 {
@@ -153,15 +156,7 @@ struct PointsHistoryView: View {
                 }
                 .chartXAxis(.hidden)
                 .frame(height: 90)
-                ForEach(bs.prefix(period == 0 ? 30 : 12)) { b in
-                    HStack {
-                        Text(label(b.start)).font(.subheadline)
-                        Spacer()
-                        Label("\(b.boosts)", systemImage: "bolt.fill").font(.subheadline.monospacedDigit()).foregroundStyle(.yellow)
-                        Text("+\(b.boostPoints.formatted(.number.precision(.fractionLength(0...2)))) pt").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                }
-                Text("Giorni come MakerWorld (dall'01:00 italiana). Il periodo segue la scelta Giorno/Settimana/Mese sopra.").font(.caption2).foregroundStyle(.secondary)
+                Text("Giorni come MakerWorld (dall'01:00 italiana). Il numero di boost di ogni giorno è accanto ai punti, nel Riepilogo.").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
