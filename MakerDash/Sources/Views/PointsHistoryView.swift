@@ -21,26 +21,31 @@ struct PointsHistoryView: View {
     @State private var period = 0   // 0 giorno, 1 settimana, 2 mese
     @State private var loadingAll = false
 
-    struct Bucket: Identifiable { let start: Date; var income: Double; var expense: Double; var id: Date { start } }
+    struct Bucket: Identifiable { let start: Date; var income: Double; var expense: Double; var boosts: Int = 0; var boostPoints: Double = 0; var id: Date { start } }
+
+    /// Giorni come MakerWorld (UTC).
+    private static let utc: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; c.firstWeekday = 2; return c }()
 
     private var buckets: [Bucket] {
-        let cal = Calendar.current
+        let cal = Self.utc
         let comp: Calendar.Component = period == 0 ? .day : period == 1 ? .weekOfYear : .month
         var map: [Date: Bucket] = [:]
         for b in items {
             guard let d = b.date, let st = cal.dateInterval(of: comp, for: d)?.start else { continue }
             var x = map[st] ?? Bucket(start: st, income: 0, expense: 0)
             if b.change > 0 { x.income += b.change } else { x.expense += -b.change }
+            if b.title == "Boost", b.change > 0 { x.boosts += 1; x.boostPoints += b.change }
             map[st] = x
         }
         return map.values.sorted { $0.start > $1.start }
     }
 
     private func label(_ d: Date) -> String {
+        var f = Date.FormatStyle.dateTime; f.timeZone = Self.utc.timeZone
         switch period {
-        case 0: return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        case 1: return "Sett. " + d.formatted(.dateTime.day().month(.abbreviated))
-        default: return d.formatted(.dateTime.month(.wide).year())
+        case 0: return d.formatted(f.weekday(.abbreviated).day().month(.abbreviated))
+        case 1: return "Sett. " + d.formatted(f.day().month(.abbreviated))
+        default: return d.formatted(f.month(.wide).year())
         }
     }
 
@@ -89,6 +94,7 @@ struct PointsHistoryView: View {
                     HStack { ProgressView(); Text("Carico tutto lo storico… \(items.count)/\(total)").font(.caption).foregroundStyle(.secondary) }
                 }
             }
+            boostSection
             if failed && items.isEmpty {
                 Text("Impossibile caricare. Accedi con questo account in Settings → Login per i punti.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -118,6 +124,53 @@ struct PointsHistoryView: View {
         .navigationTitle("Storico punti")
         .refreshable { items = []; await loadAll() }
         .task { if items.isEmpty { await loadAll() } }
+    }
+
+    /// Boost ricevuti: media al giorno e conteggio per periodo.
+    @ViewBuilder private var boostSection: some View {
+        let days = Dictionary(grouping: items.filter { $0.title == "Boost" && $0.change > 0 }) { b in
+            b.date.map { Self.utc.startOfDay(for: $0) } ?? .distantPast
+        }.filter { $0.key != .distantPast }
+        if let first = days.keys.min() {
+            let today = Self.utc.startOfDay(for: Date())
+            let span = max(1, (Self.utc.dateComponents([.day], from: first, to: today).day ?? 0) + 1)
+            let total = days.values.map(\.count).reduce(0, +)
+            func avg(_ n: Int) -> Double {
+                let from = Self.utc.date(byAdding: .day, value: -n, to: today)!
+                let c = days.filter { $0.key >= from && $0.key < today }.values.map(\.count).reduce(0, +)
+                return Double(c) / Double(n)
+            }
+            let bs = buckets
+            Section("Boost ricevuti") {
+                HStack {
+                    bstat("Oggi", Double(days[today]?.count ?? 0), digits: 0)
+                    bstat("Media 7 g", avg(7), digits: 1)
+                    bstat("Media 30 g", avg(30), digits: 1)
+                    bstat("Media totale", Double(total) / Double(span), digits: 1)
+                }
+                Chart(Array(bs.prefix(period == 0 ? 14 : 12).reversed())) { b in
+                    BarMark(x: .value("P", label(b.start)), y: .value("Boost", b.boosts)).foregroundStyle(.yellow)
+                }
+                .chartXAxis(.hidden)
+                .frame(height: 90)
+                ForEach(bs.prefix(period == 0 ? 30 : 12)) { b in
+                    HStack {
+                        Text(label(b.start)).font(.subheadline)
+                        Spacer()
+                        Label("\(b.boosts)", systemImage: "bolt.fill").font(.subheadline.monospacedDigit()).foregroundStyle(.yellow)
+                        Text("+\(b.boostPoints.formatted(.number.precision(.fractionLength(0...2)))) pt").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Giorni come MakerWorld (dall'01:00 italiana). Il periodo segue la scelta Giorno/Settimana/Mese sopra.").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func bstat(_ t: String, _ v: Double, digits: Int) -> some View {
+        VStack {
+            Text(v.formatted(.number.precision(.fractionLength(0...digits)))).font(.headline.monospacedDigit()).foregroundStyle(.yellow)
+            Text(t).font(.caption2).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity)
     }
 
     private func stat(_ t: String, _ v: Double, _ c: Color) -> some View {
