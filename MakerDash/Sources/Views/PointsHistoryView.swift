@@ -130,28 +130,35 @@ struct PointsHistoryView: View {
     }
 
     /// Boost ricevuti: media al giorno e conteggio per periodo.
+    struct BoostStats { let today: Int; let avg7: Double; let avg30: Double; let avgAll: Double }
+
+    /// Boost ricevuti per giorno MakerWorld (UTC): oggi e medie.
+    private var boostStats: BoostStats? {
+        var days: [Date: Int] = [:]
+        for b in items where b.title == "Boost" && b.change > 0 {
+            if let d = b.date { days[Self.utc.startOfDay(for: d), default: 0] += 1 }
+        }
+        guard let first = days.keys.min() else { return nil }
+        let today = Self.utc.startOfDay(for: Date())
+        let span = max(1, (Self.utc.dateComponents([.day], from: first, to: today).day ?? 0) + 1)
+        let total = days.values.reduce(0, +)
+        func avg(_ n: Int) -> Double {
+            let from = Self.utc.date(byAdding: .day, value: -n, to: today)!
+            return Double(days.filter { $0.key >= from && $0.key < today }.values.reduce(0, +)) / Double(n)
+        }
+        return BoostStats(today: days[today] ?? 0, avg7: avg(7), avg30: avg(30), avgAll: Double(total) / Double(span))
+    }
+
     @ViewBuilder private var boostSection: some View {
-        let days = Dictionary(grouping: items.filter { $0.title == "Boost" && $0.change > 0 }) { b in
-            b.date.map { Self.utc.startOfDay(for: $0) } ?? .distantPast
-        }.filter { $0.key != .distantPast }
-        if let first = days.keys.min() {
-            let today = Self.utc.startOfDay(for: Date())
-            let span = max(1, (Self.utc.dateComponents([.day], from: first, to: today).day ?? 0) + 1)
-            let total = days.values.map(\.count).reduce(0, +)
-            func avg(_ n: Int) -> Double {
-                let from = Self.utc.date(byAdding: .day, value: -n, to: today)!
-                let c = days.filter { $0.key >= from && $0.key < today }.values.map(\.count).reduce(0, +)
-                return Double(c) / Double(n)
-            }
-            let bs = buckets
+        if let st = boostStats {
             Section("Boost ricevuti") {
                 HStack {
-                    bstat("Oggi", Double(days[today]?.count ?? 0), digits: 0)
-                    bstat("Media 7 g", avg(7), digits: 1)
-                    bstat("Media 30 g", avg(30), digits: 1)
-                    bstat("Media totale", Double(total) / Double(span), digits: 1)
+                    bstat("Oggi", Double(st.today), digits: 0)
+                    bstat("Media 7 g", st.avg7, digits: 1)
+                    bstat("Media 30 g", st.avg30, digits: 1)
+                    bstat("Media totale", st.avgAll, digits: 1)
                 }
-                Chart(Array(bs.prefix(period == 0 ? 14 : 12).reversed())) { b in
+                Chart(Array(buckets.prefix(period == 0 ? 14 : 12).reversed())) { b in
                     BarMark(x: .value("P", label(b.start)), y: .value("Boost", b.boosts)).foregroundStyle(.yellow)
                 }
                 .chartXAxis(.hidden)
