@@ -353,6 +353,34 @@ final class StatsStore: ObservableObject {
         return vals.reduce(0, +) / Double(vals.count)
     }
 
+    struct PointRates { let perDownload: Double; let perPrint: Double; let fit: Double; let days: Int }
+
+    /// Quanti punti valgono un download e una stampa: regressione sugli ultimi `days` giorni chiusi
+    /// del Creator Center (punti da modelli e profili, i boost sono esclusi).
+    func pointRates(days: Int = 60) -> PointRates? {
+        let cd = current.creatorDaily ?? [:]
+        let cal = Calendar.current
+        var sdd = 0.0, spp = 0.0, sdp = 0.0, sdy = 0.0, spy = 0.0, ys: [Double] = [], rows: [(Double, Double, Double)] = []
+        for i in 1...days {
+            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)], let y = c.point,
+                  c.download + c.print > 0 else { continue }
+            let x1 = Double(c.download), x2 = Double(c.print)
+            sdd += x1 * x1; spp += x2 * x2; sdp += x1 * x2; sdy += x1 * y; spy += x2 * y
+            ys.append(y); rows.append((x1, x2, y))
+        }
+        guard rows.count >= 7 else { return nil }
+        let det = sdd * spp - sdp * sdp
+        guard abs(det) > 1e-9 else { return nil }
+        var a = (sdy * spp - spy * sdp) / det, b = (spy * sdd - sdy * sdp) / det
+        if a < 0 || b < 0 {   // se un coefficiente esce negativo uso solo le stampe
+            a = 0; b = spy / max(spp, 1)
+        }
+        let mean = ys.reduce(0, +) / Double(ys.count)
+        let ssTot = ys.map { ($0 - mean) * ($0 - mean) }.reduce(0, +)
+        let ssRes = rows.map { r in let e = r.2 - (a * r.0 + b * r.1); return e * e }.reduce(0, +)
+        return PointRates(perDownload: a, perPrint: b, fit: ssTot > 0 ? max(0, 1 - ssRes / ssTot) : 0, days: rows.count)
+    }
+
     /// Primo giorno con dati registrati.
     var firstRecordedDay: Date? {
         // primo giorno con attività nel Creator Center (o, se manca, primo giorno salvato dall'app)

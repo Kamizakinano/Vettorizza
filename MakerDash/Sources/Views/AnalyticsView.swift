@@ -64,6 +64,28 @@ struct AnalyticsView: View {
                     }.padding(.horizontal)
                 }
                 VStack(alignment: .leading, spacing: 14) {
+                    if let r = store.pointRates() {
+                        let dl = store.delta(\.downloads), pr = store.delta(\.prints)
+                        let est = r.perDownload * Double(dl) + r.perPrint * Double(pr)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Quanto vale ogni stampa e download", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt").font(.headline.monospacedDigit())
+                                    Text("100 stampe ≈ \(Int(r.perPrint * 100)) pt · \((r.perPrint * 100 * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing) {
+                                    Text("1 download ≈ \(r.perDownload.formatted(.number.precision(.fractionLength(2)))) pt").font(.headline.monospacedDigit())
+                                    Text("100 download ≈ \(Int(r.perDownload * 100)) pt").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            Text("Oggi: \(pr) stampe e \(dl) download ≈ \(Int(est)) pt (boost esclusi)").font(.caption).foregroundStyle(.mint)
+                            Text("Calcolato sugli ultimi \(r.days) giorni del Creator Center · precisione \(Int(r.fit * 100))%").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.mint.opacity(0.08)))
+                    }
                     NavigationLink { BestHoursView() } label: {
                         HStack {
                             Label("Orari migliori", systemImage: "clock.badge.checkmark").font(.subheadline.bold()).foregroundStyle(.yellow)
