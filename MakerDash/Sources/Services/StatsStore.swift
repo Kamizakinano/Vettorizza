@@ -382,6 +382,20 @@ final class StatsStore: ObservableObject {
         return PointRates(perDownload: a, perPrint: b, fit: ssTot > 0 ? max(0, 1 - ssRes / ssTot) : 0, days: rows.count)
     }
 
+    /// Punti ricevuti (Creator Center: modelli + profili, boost esclusi) in un periodo che inizia in `start`.
+    func points(on start: Date, unit: Calendar.Component) -> Double? {
+        let cd = current.creatorDaily ?? [:]
+        let cal = Calendar.current
+        let end = cal.date(byAdding: unit, value: 1, to: start) ?? start
+        var d = start, sum = 0.0, found = false
+        while d < end && d < todayLabel {
+            if let p = cd[Self.dayString(d)]?.point { sum += p; found = true }
+            d = cal.date(byAdding: .day, value: 1, to: d)!
+        }
+        if end > todayLabel && start <= todayLabel { sum += deltaPoints(); found = true }
+        return found ? sum : nil
+    }
+
     /// Primo giorno con dati registrati.
     var firstRecordedDay: Date? {
         // primo giorno con attività nel Creator Center (o, se manca, primo giorno salvato dall'app)

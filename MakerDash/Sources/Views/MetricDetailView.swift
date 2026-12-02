@@ -8,6 +8,7 @@ struct MetricDetailView: View {
     let kp: KeyPath<ProfileStats, Int>
     @State private var mode: StatsStore.Grouping = .giorno
     @State private var selected: Date?
+    @State private var pinned: Date?   // ultimo periodo scelto (resta dopo aver alzato il dito)
 
     private var points: [StatsStore.DayPoint] {
         let n = mode == .giorno ? 30 : mode == .settimana ? 26 * 7 : mode == .mese ? 366 : 800
@@ -50,24 +51,28 @@ struct MetricDetailView: View {
                 Picker("", selection: $mode) {
                     ForEach(StatsStore.Grouping.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
+                let shown = pts.first(where: { isSel($0.date, selected ?? pinned) }) ?? pts.last
+                if let p = shown {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(label(p.date)).font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("+\(p.value) \(title.lowercased())").font(.title3.bold().monospacedDigit()).foregroundStyle(color)
+                        if let pt = store.points(on: p.date, unit: unit) {
+                            Text("· \(Int(pt)) pt").font(.subheadline.monospacedDigit()).foregroundStyle(.yellow)
+                        }
+                    }
+                }
                 Chart {
                     ForEach(pts) { p in
                         BarMark(x: .value("Periodo", p.date, unit: unit), y: .value(title, p.value))
-                            .foregroundStyle(isSel(p.date) || selected == nil ? color : color.opacity(0.35))
-                    }
-                    if let s = selected, let p = pts.first(where: { isSel($0.date, s) }) {
-                        RuleMark(x: .value("Periodo", p.date, unit: unit)).foregroundStyle(.clear)
-                            .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
-                                VStack(spacing: 1) {
-                                    Text(label(p.date)).font(.caption2).foregroundStyle(.secondary)
-                                    Text("+\(p.value)").font(.caption.bold())
-                                }.padding(6).background(RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.2)))
-                            }
+                            .foregroundStyle(isSel(p.date, selected ?? pinned) || (selected ?? pinned) == nil ? color : color.opacity(0.35))
                     }
                 }
                 .chartXSelection(value: $selected)
+                .onChange(of: selected) { _, v in if let v { pinned = v } }
+                .onChange(of: mode) { _, _ in pinned = nil }
                 .frame(height: 180)
-                Text("Tieni premuto sul grafico per vedere ogni periodo.").font(.caption2).foregroundStyle(.secondary)
+                Text("Tocca o scorri sul grafico: il periodo scelto compare sopra, con i punti ricevuti.").font(.caption2).foregroundStyle(.secondary)
             }
             Section("Elenco") {
                 let rev = Array(pts.reversed())
