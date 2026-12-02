@@ -65,28 +65,27 @@ struct AnalyticsView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     if let r = store.pointRates() {
-                        let dl = store.delta(\.downloads), pr = store.delta(\.prints)
-                        let est = r.perDownload * Double(dl) + r.perPrint * Double(pr)
+                        let pr = store.delta(\.prints)
+                        let est = r.perPrint * Double(pr)
+                        let bt = store.boostsToday
+                        let tot = est + bt.points
                         VStack(alignment: .leading, spacing: 6) {
-                            Label("Quanto vale ogni stampa e download", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt").font(.headline.monospacedDigit())
-                                    Text("100 stampe ≈ \(Int(r.perPrint * 100)) pt · \((r.perPrint * 100 * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
-                                }
+                            Label("Quanto vale ogni stampa", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt").font(.headline.monospacedDigit())
                                 Spacer()
-                                VStack(alignment: .trailing) {
-                                    Text("1 download ≈ \(r.perDownload.formatted(.number.precision(.fractionLength(2)))) pt").font(.headline.monospacedDigit())
-                                    Text("100 download ≈ \(Int(r.perDownload * 100)) pt").font(.caption2).foregroundStyle(.secondary)
-                                }
+                                Text("100 stampe ≈ \(Int(r.perPrint * 100)) pt · \((r.perPrint * 100 * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
                             }
                             Divider()
                             Text("Oggi (finora)").font(.caption.bold()).foregroundStyle(.secondary)
-                            Text("≈ \(Int(est)) pt").font(.system(size: 40, weight: .bold)).foregroundStyle(.mint)
-                            Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) + \(dl) download × \(r.perDownload.formatted(.number.precision(.fractionLength(2)))) · ≈ \((est * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))")
+                            Text("≈ \(Int(tot)) pt").font(.system(size: 40, weight: .bold)).foregroundStyle(.mint)
+                            Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) ≈ \(Int(est)) pt")
                                 .font(.caption).monospacedDigit()
-                            Text("Boost esclusi (sono extra)").font(.caption2).foregroundStyle(.secondary)
-                            Text("Calcolato sugli ultimi \(r.days) giorni del Creator Center · precisione \(Int(r.fit * 100))%").font(.caption2).foregroundStyle(.secondary)
+                            Text("+ \(bt.count) boost = \(bt.points.formatted(.number.precision(.fractionLength(0...1)))) pt (ricevuti davvero)")
+                                .font(.caption).monospacedDigit().foregroundStyle(.yellow)
+                            Text("Totale ≈ \((tot * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
+                            Text("Valore di una stampa: media degli ultimi \(r.days) giorni del Creator Center (punti da modelli e profili ÷ stampe). I download da soli non danno punti significativi.")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Color.mint.opacity(0.08)))

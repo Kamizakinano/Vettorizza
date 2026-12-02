@@ -183,6 +183,8 @@ final class StatsStore: ObservableObject {
 
     /// Punti ricevuti oggi (da mezzanotte) dai movimenti punti; nil se non disponibili.
     @Published var pointsTodayIncome: Double?
+    /// Boost ricevuti oggi (numero e punti) dallo storico punti.
+    @Published var boostsToday: (count: Int, points: Double) = (0, 0)
     private var pointsTodayDay: String?
 
     /// Incremento di oggi da mezzanotte a ora.
@@ -234,7 +236,7 @@ final class StatsStore: ObservableObject {
     func loadPointsToday(_ h: String, enabled: Bool) async {
         guard enabled else { return }
         let midnight = dayStart
-        var sum = 0.0, off = 0
+        var sum = 0.0, off = 0, bc = 0, bp = 0.0
         while off < 500 {
             guard let page = await MakerWorldFetcher.shared.fetchPointBills(handle: h, offset: off, limit: 50) else { return }
             var older = false
@@ -242,11 +244,12 @@ final class StatsStore: ObservableObject {
                 guard let d = b.date else { continue }
                 if d < midnight { older = true; break }
                 if b.change > 0 { sum += b.change }
+                if b.change > 0, b.title == "Boost" { bc += 1; bp += b.change }
             }
             off += page.hits.count
             if older || page.hits.isEmpty || off >= page.total { break }
         }
-        if h == handle { pointsTodayIncome = sum; pointsTodayDay = Self.dayString(Date()) }
+        if h == handle { pointsTodayIncome = sum; pointsTodayDay = Self.dayString(Date()); boostsToday = (bc, bp) }
     }
     func delta(design: Design, _ kp: KeyPath<Design, Int>) -> Int {
         guard let start = snapshot?.designsStart[design.id] else { return 0 }
@@ -357,29 +360,18 @@ final class StatsStore: ObservableObject {
 
     /// Quanti punti valgono un download e una stampa: regressione sugli ultimi `days` giorni chiusi
     /// del Creator Center (punti da modelli e profili, i boost sono esclusi).
-    func pointRates(days: Int = 60) -> PointRates? {
+    func pointRates(days: Int = 30) -> PointRates? {
+        // I punti arrivano a blocchi, quindi giorno per giorno sono irregolari: uso il rapporto sul totale
+        // del periodo (punti / stampe). I download da soli non aggiungono punti significativi.
         let cd = current.creatorDaily ?? [:]
         let cal = Calendar.current
-        var sdd = 0.0, spp = 0.0, sdp = 0.0, sdy = 0.0, spy = 0.0, ys: [Double] = [], rows: [(Double, Double, Double)] = []
+        var pts = 0.0, prints = 0.0, n = 0
         for i in 1...days {
-            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)], let y = c.point,
-                  c.download + c.print > 0 else { continue }
-            let x1 = Double(c.download), x2 = Double(c.print)
-            sdd += x1 * x1; spp += x2 * x2; sdp += x1 * x2; sdy += x1 * y; spy += x2 * y
-            ys.append(y); rows.append((x1, x2, y))
+            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)], let y = c.point else { continue }
+            pts += y; prints += Double(c.print); n += 1
         }
-        guard rows.count >= 7 else { return nil }
-        let det = sdd * spp - sdp * sdp
-        guard abs(det) > 1e-9 else { return nil }
-        var a = (sdy * spp - spy * sdp) / det, b = (spy * sdd - sdy * sdp) / det
-        if a < 0 || b < 0 {   // se un coefficiente esce negativo uso solo le stampe
-            a = 0; b = spy / max(spp, 1)
-        }
-        let mean = ys.reduce(0, +) / Double(ys.count)
-        let ssTot = ys.map { ($0 - mean) * ($0 - mean) }.reduce(0, +)
-        var ssRes = 0.0
-        for r in rows { let e: Double = r.2 - (a * r.0 + b * r.1); ssRes += e * e }
-        return PointRates(perDownload: a, perPrint: b, fit: ssTot > 0 ? max(0, 1 - ssRes / ssTot) : 0, days: rows.count)
+        guard n >= 7, prints > 0 else { return nil }
+        return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
     }
 
     /// Punti ricevuti (Creator Center: modelli + profili, boost esclusi) in un periodo che inizia in `start`.
