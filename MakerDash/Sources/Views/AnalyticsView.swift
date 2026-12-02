@@ -80,7 +80,12 @@ struct AnalyticsView: View {
                                     Text("100 download ≈ \(Int(r.perDownload * 100)) pt").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
-                            Text("Oggi: \(pr) stampe e \(dl) download ≈ \(Int(est)) pt (boost esclusi)").font(.caption).foregroundStyle(.mint)
+                            Divider()
+                            Text("Oggi (finora)").font(.caption.bold()).foregroundStyle(.secondary)
+                            Text("≈ \(Int(est)) pt").font(.system(size: 40, weight: .bold)).foregroundStyle(.mint)
+                            Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) + \(dl) download × \(r.perDownload.formatted(.number.precision(.fractionLength(2)))) · ≈ \((est * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))")
+                                .font(.caption).monospacedDigit()
+                            Text("Boost esclusi (sono extra)").font(.caption2).foregroundStyle(.secondary)
                             Text("Calcolato sugli ultimi \(r.days) giorni del Creator Center · precisione \(Int(r.fit * 100))%").font(.caption2).foregroundStyle(.secondary)
                         }
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)

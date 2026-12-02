@@ -377,7 +377,8 @@ final class StatsStore: ObservableObject {
         }
         let mean = ys.reduce(0, +) / Double(ys.count)
         let ssTot = ys.map { ($0 - mean) * ($0 - mean) }.reduce(0, +)
-        let ssRes = rows.map { r in let e = r.2 - (a * r.0 + b * r.1); return e * e }.reduce(0, +)
+        var ssRes = 0.0
+        for r in rows { let e: Double = r.2 - (a * r.0 + b * r.1); ssRes += e * e }
         return PointRates(perDownload: a, perPrint: b, fit: ssTot > 0 ? max(0, 1 - ssRes / ssTot) : 0, days: rows.count)
     }
 
