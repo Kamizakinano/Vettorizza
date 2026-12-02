@@ -14,17 +14,30 @@ struct StatsView: View {
                         ProgressView(value: p).tint(.green)
                     }.padding(.horizontal)
                 }
+                ForEach(store.vouchersReady) { v in
+                    HStack(spacing: 10) {
+                        Image(systemName: "ticket.fill").font(.title2).foregroundStyle(.yellow)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(v.handle): \(v.cards) buon\(v.cards == 1 ? "o" : "i") da riscattare").font(.subheadline.bold())
+                            Text("\(Int(v.points)) punti · \(v.cards * 40) € · riscatta su MakerWorld").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.yellow.opacity(0.15)))
+                    .padding(.horizontal)
+                }
                 if let err = store.error { Text(err).foregroundStyle(.red).padding(.horizontal) }
                 if let s = store.stats {
                     if s.pointsKnown == true { NavigationLink { PointsHistoryView() } label: { pointsCard(s) }.buttonStyle(.plain) } else { Text("Punti: accedi con questo account in Settings → Login per i punti").font(.caption).foregroundStyle(.secondary).padding() }
                     boostCard
                     LazyVGrid(columns: cols, spacing: 8) {
-                        tile("Followers", "person.2", .cyan, \.followers)
-                        tile("Boosts", "bolt", .yellow, \.boosts)
-                        tile("Likes", "heart", .pink, \.likes)
-                        tile("Downloads", "arrow.down.circle", .green, \.downloads)
-                        tile("Prints", "printer", .gray, \.prints)
-                        tile("Collections", "bookmark", .purple, \.collections)
+                        link("Followers", "person.2", .cyan, \.followers)
+                        NavigationLink { PointsHistoryView() } label: { tile("Boosts", "bolt", .yellow, \.boosts) }.buttonStyle(.plain)
+                        link("Likes", "heart", .pink, \.likes)
+                        link("Downloads", "arrow.down.circle", .green, \.downloads)
+                        link("Prints", "printer", .gray, \.prints)
+                        link("Collections", "bookmark", .purple, \.collections)
                     }.padding(.horizontal)
                     forecastCard(s)
                     topModelsCard
@@ -200,6 +213,11 @@ struct StatsView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func link(_ title: String, _ icon: String, _ color: Color, _ kp: KeyPath<ProfileStats, Int>) -> some View {
+        NavigationLink { MetricDetailView(title: title, icon: icon, color: color, kp: kp) } label: { tile(title, icon, color, kp) }
+            .buttonStyle(.plain)
+    }
+
     private func tile(_ title: String, _ icon: String, _ color: Color, _ kp: KeyPath<ProfileStats, Int>) -> some View {
         let d = store.delta(kp)
         return VStack(alignment: .leading, spacing: 3) {
@@ -210,7 +228,7 @@ struct StatsView: View {
                 Text(d >= 0 ? "+\(d)" : "\(d)").font(.caption2.bold()).foregroundStyle(d >= 0 ? .green : .red)
                 Spacer(minLength: 0)
                 if let c = store.weekChange(kp) {
-                    Text("\(c >= 0 ? "+" : "")\(Int(c))%").font(.caption2).foregroundStyle(c >= 0 ? .green : .red)
+                    Text("\(Int(c) > 0 ? "+" : "")\(Int(c))%").font(.caption2).foregroundStyle(Int(c) > 0 ? .green : Int(c) < 0 ? .red : .secondary)
                 }
             }
             Sparkline(points: store.dailyGains(kp, days: 14), color: color).frame(height: 22)

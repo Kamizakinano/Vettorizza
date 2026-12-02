@@ -497,6 +497,7 @@ final class StatsStore: ObservableObject {
             } else if ProfileStats(page).pointsKnown == true { histFailed = true }
             if let old, let new = stats { await notifyMilestones(old: old, new: new) }
             updateWidget()
+            Task { await checkVouchers() }
             error = histFailed ? "Storico Creator Center non aggiornato: riprova trascinando in basso" : nil
         } catch is CancellationError {
             // aggiornamento sostituito da uno nuovo: nessun errore da mostrare
@@ -563,6 +564,41 @@ final class StatsStore: ObservableObject {
 
     private func save() {
         if let d = try? JSONEncoder().encode(data) { UserDefaults.standard.set(d, forKey: key) }
+    }
+
+    // MARK: Buoni pronti
+    struct VoucherReady: Identifiable { let handle: String; let cards: Int; let points: Double; var id: String { handle } }
+    /// Account con abbastanza punti per almeno un buono (524 pt = 40 €).
+    @Published var vouchersReady: [VoucherReady] = []
+    /// Popup da mostrare in app quando un account ha un buono nuovo.
+    @Published var voucherPopup: VoucherReady?
+
+    /// Controlla i punti di tutti gli account e avvisa (notifica + popup) quando si può riscattare un buono.
+    func checkVouchers() async {
+        var ready: [VoucherReady] = []
+        var notified = (UserDefaults.standard.dictionary(forKey: "voucherNotified") as? [String: Int]) ?? [:]
+        for h in accounts {
+            var st: ProfileStats?
+            if h == handle { st = stats }
+            else if let page = try? await MakerWorldFetcher.shared.fetchProfile(handle: h) { st = ProfileStats(page) }
+            guard let s = st, s.pointsKnown == true else { continue }
+            let pts = s.pointsRegular + s.pointsExclusive
+            let cards = Int(pts / 524)
+            if cards > 0 { ready.append(VoucherReady(handle: h, cards: cards, points: pts)) }
+            let prev = notified[h] ?? 0
+            if cards > prev {
+                let r = VoucherReady(handle: h, cards: cards, points: pts)
+                voucherPopup = r
+                let c = UNMutableNotificationContent()
+                c.title = "🎟 Buono disponibile · \(h)"
+                c.body = "Hai \(Int(pts)) punti: puoi riscattare \(cards) buon\(cards == 1 ? "o" : "i") da 40 € su MakerWorld."
+                c.sound = .default
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "voucher-\(h)-\(cards)", content: c, trigger: nil))
+            }
+            notified[h] = cards   // se riscatti, il conteggio scende e al prossimo buono ti riavviso
+        }
+        UserDefaults.standard.set(notified, forKey: "voucherNotified")
+        vouchersReady = ready
     }
 
     // MARK: Notifiche

@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import WidgetKit
 import SwiftUI
 import WebKit
@@ -6,6 +7,9 @@ struct SettingsView: View {
     @EnvironmentObject var store: StatsStore
     @State private var loginFor: String?
     @State private var newHandle = ""
+    @State private var backupURL: URL?
+    @State private var importing = false
+    @State private var backupMsg: String?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +57,18 @@ struct SettingsView: View {
                         set: { v in if v { Task { await store.requestNotifications() } } else { store.notificationsOn = false } }))
                 }
                 Section { Button("Aggiorna ora") { Task { await store.refresh() } } }
+                Section {
+                    if let u = backupURL {
+                        ShareLink(item: u) { Label("Salva o invia il backup", systemImage: "square.and.arrow.up") }
+                    } else {
+                        Button { do { backupURL = try Backup.export() } catch { backupMsg = error.localizedDescription } } label: {
+                            Label("Esporta backup", systemImage: "externaldrive.badge.checkmark")
+                        }
+                    }
+                    Button { importing = true } label: { Label("Importa backup", systemImage: "square.and.arrow.down") }
+                } header: { Text("Backup") } footer: {
+                    Text("Il backup contiene storico, buoni, account e impostazioni. Salvalo in File o iCloud Drive: dopo una reinstallazione lo importi e ritrovi tutto (il login va rifatto).")
+                }
                 Section("Widget") {
                     if WidgetData.fileURL != nil {
                         Label("Collegato all'app", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -72,6 +88,19 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { r in
+                switch r {
+                case .success(let url):
+                    do {
+                        let d = try Backup.restore(from: url)
+                        backupMsg = "Backup ripristinato\(d.map { " (del " + $0.formatted(date: .abbreviated, time: .shortened) + ")" } ?? ""). Chiudi e riapri l'app per vedere tutti i dati."
+                    } catch { backupMsg = "Ripristino non riuscito: \(error.localizedDescription)" }
+                case .failure(let e): backupMsg = e.localizedDescription
+                }
+            }
+            .alert("Backup", isPresented: Binding(get: { backupMsg != nil }, set: { if !$0 { backupMsg = nil } })) {
+                Button("OK") { backupMsg = nil }
+            } message: { Text(backupMsg ?? "") }
             .keyboardDone()
             .sheet(item: Binding(get: { loginFor.map(LoginTarget.init) }, set: { loginFor = $0?.id })) { t in
                 NavigationStack {
