@@ -18,8 +18,10 @@ struct StatsView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "ticket.fill").font(.title2).foregroundStyle(.yellow)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(v.handle): \(v.cards) buon\(v.cards == 1 ? "o" : "i") da riscattare").font(.subheadline.bold())
-                            Text("\(v.cards) × 524 = \((v.cards * 524).formatted()) pt · \(v.cards * 40) € · avanzano \(Int(v.points) - v.cards * 524) pt").font(.caption).foregroundStyle(.secondary)
+                            Text("\(v.handle): \(v.cards * 40) € in buoni da riscattare").font(.subheadline.bold())
+                            Text(v.cards >= 5
+     ? "\(v.cards / 5) da 200 € (2.620 pt)\(v.cards % 5 > 0 ? " + \(v.cards % 5) da 40 €" : "") · \(v.cards * 40) € · avanzano \(Int(v.points) - v.cards * 524) pt"
+     : "\(v.cards) × 524 = \((v.cards * 524).formatted()) pt · \(v.cards * 40) € · avanzano \(Int(v.points) - v.cards * 524) pt").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
