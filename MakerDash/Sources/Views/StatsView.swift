@@ -19,7 +19,7 @@ struct StatsView: View {
                         Image(systemName: "ticket.fill").font(.title2).foregroundStyle(.yellow)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(v.handle): \(v.cards) buon\(v.cards == 1 ? "o" : "i") da riscattare").font(.subheadline.bold())
-                            Text("\(Int(v.points)) punti · \(v.cards * 40) € · riscatta su MakerWorld").font(.caption).foregroundStyle(.secondary)
+                            Text("\(v.cards) × 524 = \((v.cards * 524).formatted()) pt · \(v.cards * 40) € · avanzano \(Int(v.points) - v.cards * 524) pt").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }

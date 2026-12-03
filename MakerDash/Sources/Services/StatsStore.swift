@@ -597,7 +597,7 @@ final class StatsStore: ObservableObject {
                 voucherPopup = r
                 let c = UNMutableNotificationContent()
                 c.title = "🎟 Buono disponibile · \(h)"
-                c.body = "Hai \(Int(pts)) punti: puoi riscattare \(cards) buon\(cards == 1 ? "o" : "i") da 40 € su MakerWorld."
+                c.body = "Puoi riscattare \(cards) buon\(cards == 1 ? "o" : "i") da 40 € (\(cards * 524) pt) su MakerWorld."
                 c.sound = .default
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "voucher-\(h)-\(cards)", content: c, trigger: nil))
             }

@@ -40,7 +40,7 @@ struct RootView: View {
         .onAppear { tab = store.defaultTab == 0 ? 1 : store.defaultTab }
         .alert(item: $store.voucherPopup) { v in
             Alert(title: Text("🎟 Buono disponibile"),
-                  message: Text("\(v.handle) ha \(Int(v.points)) punti: puoi riscattare \(v.cards) buon\(v.cards == 1 ? "o" : "i") da 40 € su MakerWorld."),
+                  message: Text("\(v.handle) può riscattare \(v.cards) buon\(v.cards == 1 ? "o" : "i") da 40 € (\((v.cards * 524).formatted()) pt su MakerWorld)."),
                   dismissButton: .default(Text("OK")))
         }
     }
