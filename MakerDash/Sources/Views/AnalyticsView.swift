@@ -77,9 +77,9 @@ struct AnalyticsView: View {
                                 Text("100 stampe ≈ \(Int(r.perPrint * 100)) pt · \((r.perPrint * 100 * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
                             }
                             Divider()
-                            Text("Oggi (finora)").font(.caption.bold()).foregroundStyle(.secondary)
+                            Text("Guadagnati oggi (finora)").font(.caption.bold()).foregroundStyle(.secondary)
                             Text("≈ \(Int(tot)) pt").font(.system(size: 40, weight: .bold)).foregroundStyle(.mint)
-                            Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) ≈ \(Int(est)) pt")
+                            Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) ≈ \(Int(est)) pt · accreditati domani sera")
                                 .font(.caption).monospacedDigit()
                             Text("+ \(bt.count) boost = \(bt.points.formatted(.number.precision(.fractionLength(0...1)))) pt (ricevuti davvero)")
                                 .font(.caption).monospacedDigit().foregroundStyle(.yellow)

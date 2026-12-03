@@ -5,6 +5,11 @@ struct PointBill: Codable, Identifiable {
     var title: String; var detail: String; var change: Double; var regular: Double; var exclusive: Double; var time: String
     var id: String { time + title + detail + String(change) }
     var date: Date? { Self.iso.date(from: time) }
+    /// I premi di modelli e profili arrivano il giorno dopo l'attività: li riporto al giorno in cui sono stati guadagnati.
+    var activityDate: Date? {
+        guard let d = date else { return nil }
+        return (title == "Premio modello" || title == "Premio profilo") ? d.addingTimeInterval(-86400) : d
+    }
     private static let iso = ISO8601DateFormatter()
 }
 struct PointBillPage: Codable { var total: Int; var income: Double; var expense: Double; var hits: [PointBill] }
@@ -31,7 +36,7 @@ struct PointsHistoryView: View {
         let comp: Calendar.Component = period == 0 ? .day : period == 1 ? .weekOfYear : .month
         var map: [Date: Bucket] = [:]
         for b in items {
-            guard let d = b.date, let st = cal.dateInterval(of: comp, for: d)?.start else { continue }
+            guard let d = b.activityDate, let st = cal.dateInterval(of: comp, for: d)?.start else { continue }
             var x = map[st] ?? Bucket(start: st, income: 0, expense: 0)
             if b.change > 0 { x.income += b.change } else { x.expense += -b.change }
             if b.title == "Boost", b.change > 0 { x.boosts += 1; x.boostPoints += b.change }
@@ -163,7 +168,7 @@ struct PointsHistoryView: View {
                 }
                 .chartXAxis(.hidden)
                 .frame(height: 90)
-                Text("Giorni come MakerWorld (dall'01:00 italiana). Il numero di boost di ogni giorno è accanto ai punti, nel Riepilogo.").font(.caption2).foregroundStyle(.secondary)
+                Text("Nel Riepilogo i premi di modelli e profili sono contati nel giorno in cui li hai guadagnati (MakerWorld li accredita il giorno dopo). Giorni come MakerWorld (dall'01:00 italiana). Il numero di boost di ogni giorno è accanto ai punti, nel Riepilogo.").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
