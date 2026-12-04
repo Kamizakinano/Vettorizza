@@ -77,11 +77,24 @@ struct AnalyticsView: View {
                                 Text("100 stampe ≈ \(Int(r.perPrint * 100)) pt · \((r.perPrint * 100 * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
                             }
                             Divider()
+                            let y = store.yesterdayRewards(rate: r.perPrint)
+                            let arrived = max(0, (store.pointsTodayIncome ?? 0) - bt.points)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Stasera ricevi (stampe di ieri)").font(.caption.bold()).foregroundStyle(.secondary)
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text("≈ \(Int(y.points)) pt").font(.title2.bold().monospacedDigit()).foregroundStyle(.yellow)
+                                    Text(y.exact ? "dal Creator Center" : "\(y.prints) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2))))")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Text(arrived > 0 ? "✓ già accreditati: \(Int(arrived)) pt" : "Arrivano verso le 23:15–23:30")
+                                    .font(.caption2).foregroundStyle(arrived > 0 ? .green : .secondary)
+                            }
+                            Divider()
                             Text("Guadagnati oggi (finora)").font(.caption.bold()).foregroundStyle(.secondary)
                             Text("≈ \(Int(tot)) pt").font(.system(size: 40, weight: .bold)).foregroundStyle(.mint)
                             Text("\(pr) stampe × \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) ≈ \(Int(est)) pt · accreditati domani sera")
                                 .font(.caption).monospacedDigit()
-                            Text("+ \(bt.count) boost = \(bt.points.formatted(.number.precision(.fractionLength(0...1)))) pt (ricevuti davvero)")
+                            Text("+ \(bt.count) boost di oggi = \(bt.points.formatted(.number.precision(.fractionLength(0...1)))) pt (già ricevuti)")
                                 .font(.caption).monospacedDigit().foregroundStyle(.yellow)
                             Text("Totale ≈ \((tot * 40 / 524).formatted(.currency(code: "EUR").precision(.fractionLength(2))))").font(.caption2).foregroundStyle(.secondary)
                             Text("Valore di una stampa: media degli ultimi \(r.days) giorni del Creator Center (punti da modelli e profili ÷ stampe). I download da soli non danno punti significativi.")

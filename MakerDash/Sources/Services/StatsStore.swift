@@ -374,6 +374,16 @@ final class StatsStore: ObservableObject {
         return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
     }
 
+    /// Punti che arrivano stasera: i premi delle stampe di ieri (Creator Center se c'è, altrimenti stima).
+    func yesterdayRewards(rate: Double) -> (points: Double, prints: Int, exact: Bool) {
+        let cal = Calendar.current
+        guard let y = cal.date(byAdding: .day, value: -1, to: todayLabel) else { return (0, 0, false) }
+        let c = current.creatorDaily?[Self.dayString(y)]
+        if let p = c?.point, p > 0 { return (p, c?.print ?? 0, true) }
+        let pr = c?.print ?? dailyGains(\.prints, days: 2).first?.value ?? 0
+        return (Double(pr) * rate, pr, false)
+    }
+
     /// Punti ricevuti (Creator Center: modelli + profili, boost esclusi) in un periodo che inizia in `start`.
     func points(on start: Date, unit: Calendar.Component) -> Double? {
         let cd = current.creatorDaily ?? [:]
