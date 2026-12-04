@@ -53,124 +53,39 @@ struct AnalyticsView: View {
         return out.sorted { $0.start < $1.start }
     }
 
+    private let icons = ["arrow.down.to.line", "cube", "heart", "person.badge.plus", "bolt", "bookmark"]
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                AccountPicker()
-                if let p = store.historyProgress {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Scarico lo storico dal Creator Center… \(Int(p * 100))%").font(.caption).foregroundStyle(.secondary)
-                        ProgressView(value: p).tint(.green)
-                    }.padding(.horizontal)
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    if let r = store.pointRates() {
-                        let pr = store.delta(\.prints)
-                        let est = r.perPrint * Double(pr)
-                        let bt = store.boostsToday
-                        let tot = est + bt.points
-                        let y = store.yesterdayRewards(rate: r.perPrint)
-                        let arrived = max(0, (store.pointsTodayIncome ?? 0) - bt.points)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Label("Punti", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
-                                Spacer()
-                                Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt").font(.caption2).foregroundStyle(.secondary)
-                            }
-                            HStack(alignment: .top, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Stasera").font(.caption.bold()).foregroundStyle(.secondary)
-                                    Text("\(Int(y.points)) pt").font(.title.bold().monospacedDigit()).foregroundStyle(.yellow)
-                                    Text("stampe di ieri").font(.caption2).foregroundStyle(.secondary)
-                                    Text(arrived > 0 ? "✓ \(Int(arrived)) arrivati" : "verso le 23:15–23:30")
-                                        .font(.caption2.bold()).foregroundStyle(arrived > 0 ? .green : .secondary)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                                Divider()
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Oggi").font(.caption.bold()).foregroundStyle(.secondary)
-                                    Text("\(Int(tot)) pt").font(.title.bold().monospacedDigit()).foregroundStyle(.mint)
-                                    Text("\(pr) stampe ≈ \(Int(est))").font(.caption2)
-                                    Text("⚡\(bt.count) boost = \(Int(bt.points))").font(.caption2).foregroundStyle(.yellow)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                VStack(spacing: 10) {
+                    header
+                    if let p = store.historyProgress {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Scarico lo storico dal Creator Center… \(Int(p * 100))%").font(.caption).foregroundStyle(.secondary)
+                            ProgressView(value: p).tint(.green)
                         }
-                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.mint.opacity(0.08)))
-                    }
-                    NavigationLink { BestHoursView() } label: {
-                        HStack {
-                            Label("Orari migliori", systemImage: "clock.badge.checkmark").font(.subheadline.bold()).foregroundStyle(.yellow)
-                            Spacer()
-                            Text("Download e stampe per ora").font(.caption).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.yellow.opacity(0.08)))
-                    }.buttonStyle(.plain)
-                    Picker("Periodo", selection: $mode) {
-                        ForEach(StatsStore.Grouping.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: mode) { _, _ in offset = 0 }
-
-                    HStack {
-                        Button { offset += 1 } label: { Image(systemName: "chevron.left").font(.title3.bold()) }
-                        Spacer()
-                        VStack(spacing: 2) {
-                            Text(title).font(.headline)
-                            if offset > 0 { Button("Torna a oggi") { offset = 0 }.font(.caption) }
-                        }
-                        Spacer()
-                        Button { offset -= 1 } label: { Image(systemName: "chevron.right").font(.title3.bold()) }
-                            .disabled(offset == 0)
-                    }
-
-                    LazyVGrid(columns: [GridItem(), GridItem(), GridItem()], spacing: 10) {
-                        ForEach(metrics.indices, id: \.self) { i in
-                            let v = store.sum(metrics[i].1, in: current)
-                            Button { metric = i } label: {
-                                VStack(spacing: 2) {
-                                    Text("+\(v)").font(.headline.monospacedDigit()).foregroundStyle(metrics[i].2)
-                                    Text(metrics[i].0).font(.caption2).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .background(RoundedRectangle(cornerRadius: 10)
-                                    .fill(metric == i ? metrics[i].2.opacity(0.22) : Color(white: 0.15)))
-                            }.buttonStyle(.plain)
-                        }
-                    }
-
-                    Chart(bars) { b in
-                        BarMark(x: .value("Periodo", b.start, unit: comp), y: .value(metrics[metric].0, b.value))
-                            .foregroundStyle(b.off == offset ? metrics[metric].2 : metrics[metric].2.opacity(0.3))
-                    }
-                    .chartOverlay { proxy in
-                        GeometryReader { g in
-                            Rectangle().fill(.clear).contentShape(Rectangle())
-                                .onTapGesture { loc in
-                                    if let d: Date = proxy.value(atX: loc.x - g[proxy.plotFrame!].origin.x),
-                                       let b = bars.min(by: { abs($0.start.timeIntervalSince(d)) < abs($1.start.timeIntervalSince(d)) }) {
-                                        offset = b.off
-                                    }
-                                }
-                        }
-                    }
-                    .frame(height: 170)
-                    if offset == 0, mode == .giorno, let t = store.hourly.last.map({ Date(timeIntervalSince1970: TimeInterval($0.t)) }) {
-                        Text("Oggi: dati fino alle \(t.formatted(date: .omitted, time: .shortened)) (si aggiornano ogni 10 minuti; trascina in basso per ricaricare)")
-                            .font(.caption2).foregroundStyle(.secondary)
                     }
                     if let e = store.hourlyError { Text(e).font(.caption2).foregroundStyle(.red) }
-                    Text("Tocca una barra o usa le frecce per cambiare periodo.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                    if let first = store.firstRecordedDay {
-                        Text("Prima attività dal Creator Center: \(first.formatted(date: .abbreviated, time: .omitted)). Storico disponibile fino a 1 anno fa.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
+                    pointsCard
+                    trendCard
+                    NavigationLink { BestHoursView() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock").font(.body.bold()).foregroundStyle(.yellow)
+                                .frame(width: 34, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(Color.yellow.opacity(0.16)))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Orari migliori").font(.subheadline.bold())
+                                Text("Download e stampe per ora").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(card)
+                    }.buttonStyle(.plain)
                 }
-                .padding()
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.1)))
-                .padding(.horizontal)
+                .padding(.horizontal, 14)
 
                 modelsSection
 
@@ -189,7 +104,7 @@ struct AnalyticsView: View {
                     }
                 }.padding()
             }
-            .navigationTitle("Analytics")
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable {
                 async let h: Void = store.loadHourly()
                 async let r: Void = store.refresh()
@@ -201,6 +116,203 @@ struct AnalyticsView: View {
                 _ = await (h, r)
             }
         }
+    }
+
+    private var card: some View {
+        RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.08))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.11)))
+    }
+
+    // MARK: Intestazione
+    private var header: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Analytics").font(.title2.bold())
+                    let t = store.hourly.last.map { Date(timeIntervalSince1970: TimeInterval($0.t)) } ?? store.snapshot?.updated
+                    HStack(spacing: 5) {
+                        Circle().fill(.green).frame(width: 6, height: 6)
+                        Text("Aggiornato \(t?.formatted(date: .omitted, time: .shortened) ?? "—") · ogni 10 min")
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(Color(white: 0.12)))
+                }
+                Spacer()
+                Button { Task { async let h: Void = store.loadHourly(); async let r: Void = store.refresh(); _ = await (h, r) } } label: {
+                    Group {
+                        if store.loading { ProgressView() } else { Image(systemName: "arrow.clockwise").font(.body.bold()) }
+                    }
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color(white: 0.12)))
+                }.buttonStyle(.plain)
+            }
+            if store.accounts.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(store.accounts, id: \.self) { a in
+                        let on = a == store.handle
+                        Button { store.handle = a; Task { await store.refresh() } } label: {
+                            HStack(spacing: 4) {
+                                if on { Image(systemName: "checkmark").font(.caption.bold()) }
+                                Text(a).font(.subheadline.bold())
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                            .foregroundStyle(on ? .black : .secondary)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.white : .clear))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.12)))
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: Punti
+    @ViewBuilder private var pointsCard: some View {
+        if let r = store.pointRates() {
+            let pr = store.delta(\.prints)
+            let est = r.perPrint * Double(pr)
+            let bt = store.boostsToday
+            let tot = est + bt.points
+            let y = store.yesterdayRewards(rate: r.perPrint)
+            let arrived = max(0, (store.pointsTodayIncome ?? 0) - bt.points)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Punti", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
+                    Spacer()
+                    Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt")
+                        .font(.caption2.bold().monospacedDigit()).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(Color(white: 0.14)))
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Oggi", systemImage: "calendar").font(.caption.bold()).foregroundStyle(.secondary)
+                        Text("\(Int(tot)) pt").font(.title.bold().monospacedDigit()).foregroundStyle(.mint)
+                        Label("\(pr) stampe ≈ \(Int(est)) pt", systemImage: "cube").font(.caption2)
+                        Label("\(bt.count) boost = \(Int(bt.points)) pt", systemImage: "bolt.fill").font(.caption2.bold()).foregroundStyle(.yellow)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                    VStack(alignment: .leading, spacing: 3) {
+                        (Text("Stasera · ").bold() + Text("stampe di ieri").foregroundStyle(.secondary)).font(.caption)
+                        Text("\(Int(y.points)) pt").font(.title.bold().monospacedDigit()).foregroundStyle(.yellow)
+                        ProgressView(value: min(arrived, max(y.points, 1)), total: max(y.points, 1)).tint(.green)
+                        if arrived > 0 {
+                            Label("\(Int(arrived)) arrivati", systemImage: "checkmark").font(.caption2.bold()).foregroundStyle(.green)
+                            if y.points > arrived {
+                                Text("\(Int(y.points - arrived)) in attesa su \(Int(y.points))").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("arrivano verso le 23:15–23:30").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(card)
+        }
+    }
+
+    // MARK: Andamento
+    private var trendCard: some View {
+        let bs = bars
+        let avg = bs.isEmpty ? 0 : Double(bs.map(\.value).reduce(0, +)) / Double(bs.count)
+        let m = metrics[metric]
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("Andamento").font(.headline)
+                Spacer()
+                Text("Tocca una metrica").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 4) {
+                ForEach(StatsStore.Grouping.allCases, id: \.self) { g in
+                    Button { mode = g; offset = 0 } label: {
+                        Text(g.rawValue).font(.caption.bold())
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .foregroundStyle(mode == g ? .black : .secondary)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(mode == g ? Color.white : .clear))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 11).fill(Color(white: 0.12)))
+            HStack {
+                stepButton("chevron.left", enabled: true) { offset += 1 }
+                Spacer()
+                VStack(spacing: 0) {
+                    Text(title).font(.subheadline.bold())
+                    if offset > 0 { Button("Torna a oggi") { offset = 0 }.font(.caption2) }
+                }
+                Spacer()
+                stepButton("chevron.right", enabled: offset > 0) { offset -= 1 }
+            }
+            LazyVGrid(columns: [GridItem(spacing: 7), GridItem(spacing: 7), GridItem()], spacing: 7) {
+                ForEach(metrics.indices, id: \.self) { i in
+                    let v = store.sum(metrics[i].1, in: current)
+                    let on = metric == i
+                    Button { metric = i } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack {
+                                Image(systemName: icons[i]).font(.caption.bold()).foregroundStyle(metrics[i].2)
+                                Spacer()
+                                if on { Circle().fill(metrics[i].2).frame(width: 6, height: 6) }
+                            }
+                            Text("+\(v)").font(.headline.bold().monospacedDigit()).foregroundStyle(metrics[i].2)
+                            Text(metrics[i].0).font(.caption2.bold()).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(on ? metrics[i].2.opacity(0.12) : Color(white: 0.12)))
+                        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(on ? metrics[i].2 : Color.white.opacity(0.1), lineWidth: on ? 2 : 1))
+                    }.buttonStyle(.plain)
+                }
+            }
+            Divider()
+            HStack {
+                Text("\(m.0) — ultimi \(bs.count) \(mode == .giorno ? "giorni" : mode == .settimana ? "settimane" : mode == .mese ? "mesi" : "anni")")
+                    .font(.caption.bold())
+                Spacer()
+                Text("Media: \(Int(avg.rounded()))").font(.caption.bold().monospacedDigit()).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(Color(white: 0.14)))
+            }
+            Chart {
+                ForEach(bs) { b in
+                    BarMark(x: .value("Periodo", b.start, unit: comp), y: .value(m.0, b.value))
+                        .foregroundStyle(b.off == offset ? m.2 : m.2.opacity(0.35))
+                        .cornerRadius(3)
+                }
+                RuleMark(y: .value("Media", avg))
+                    .foregroundStyle(m.2.opacity(0.8))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            .chartOverlay { proxy in
+                GeometryReader { g in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .onTapGesture { loc in
+                            if let d: Date = proxy.value(atX: loc.x - g[proxy.plotFrame!].origin.x),
+                               let b = bs.min(by: { abs($0.start.timeIntervalSince(d)) < abs($1.start.timeIntervalSince(d)) }) {
+                                offset = b.off
+                            }
+                        }
+                }
+            }
+            .frame(height: 140)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(card)
+    }
+
+    private func stepButton(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.subheadline.bold())
+                .frame(width: 32, height: 32)
+                .foregroundStyle(enabled ? Color.blue : Color.secondary)
+                .background(Circle().fill(Color(white: 0.12)))
+        }
+        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
 
     @ViewBuilder private var modelsSection: some View {
