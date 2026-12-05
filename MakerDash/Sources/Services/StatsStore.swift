@@ -360,7 +360,7 @@ final class StatsStore: ObservableObject {
 
     /// Quanti punti valgono un download e una stampa: regressione sugli ultimi `days` giorni chiusi
     /// del Creator Center (punti da modelli e profili, i boost sono esclusi).
-    func pointRates(days: Int = 30) -> PointRates? {
+    func pointRates(days: Int = 400) -> PointRates? {
         // I punti arrivano a blocchi, quindi giorno per giorno sono irregolari: uso il rapporto sul totale
         // del periodo (punti / stampe). I download da soli non aggiungono punti significativi.
         let cd = current.creatorDaily ?? [:]

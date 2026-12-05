@@ -182,7 +182,7 @@ struct AnalyticsView: View {
                 HStack {
                     Label("Punti", systemImage: "sum").font(.subheadline.bold()).foregroundStyle(.mint)
                     Spacer()
-                    Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt")
+                    Text("1 stampa ≈ \(r.perPrint.formatted(.number.precision(.fractionLength(2)))) pt · dall'inizio")
                         .font(.caption2.bold().monospacedDigit()).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Capsule().fill(Color(white: 0.14)))
