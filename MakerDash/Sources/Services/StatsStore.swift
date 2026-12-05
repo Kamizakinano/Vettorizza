@@ -378,8 +378,9 @@ final class StatsStore: ObservableObject {
     func yesterdayRewards(rate: Double) -> (points: Double, prints: Int, exact: Bool) {
         let cal = Calendar.current
         guard let y = cal.date(byAdding: .day, value: -1, to: todayLabel) else { return (0, 0, false) }
+        // Nel Creator Center i punti di un giorno sono quelli ACCREDITATI quel giorno (premi del giorno prima),
+        // quindi per stasera stimo dalle stampe di ieri × valore medio di una stampa.
         let c = current.creatorDaily?[Self.dayString(y)]
-        if let p = c?.point, p > 0 { return (p, c?.print ?? 0, true) }
         let pr = c?.print ?? dailyGains(\.prints, days: 2).first?.value ?? 0
         return (Double(pr) * rate, pr, false)
     }
