@@ -69,6 +69,9 @@ struct SettingsView: View {
                 } header: { Text("Backup") } footer: {
                     Text("Il backup contiene storico, buoni, account e impostazioni. Salvalo in File o iCloud Drive: dopo una reinstallazione lo importi e ritrovi tutto (il login va rifatto).")
                 }
+                Section("Strumenti") {
+                    NavigationLink { PointCheckView() } label: { Label("Verifica punti (previsti vs ricevuti)", systemImage: "checklist") }
+                }
                 Section("Widget") {
                     if WidgetData.fileURL != nil {
                         Label("Collegato all'app", systemImage: "checkmark.circle.fill").foregroundStyle(.green)

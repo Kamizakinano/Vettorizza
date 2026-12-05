@@ -360,7 +360,7 @@ final class StatsStore: ObservableObject {
 
     /// Quanti punti valgono un download e una stampa: regressione sugli ultimi `days` giorni chiusi
     /// del Creator Center (punti da modelli e profili, i boost sono esclusi).
-    func pointRates(days: Int = 400) -> PointRates? {
+    func pointRates(days: Int = 30) -> PointRates? {
         // I punti arrivano a blocchi, quindi giorno per giorno sono irregolari: uso il rapporto sul totale
         // del periodo (punti / stampe). I download da soli non aggiungono punti significativi.
         let cd = current.creatorDaily ?? [:]
@@ -372,6 +372,36 @@ final class StatsStore: ObservableObject {
         }
         guard n >= 7, prints > 0 else { return nil }
         return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
+    }
+
+    struct PointCheck: Identifiable { let day: Date; let prints: Int; let rate: Double; let expected: Double; let received: Double?; var id: Date { day } }
+
+    /// Verifica della previsione: per ogni giorno, stampe × valore (media dei 30 giorni precedenti)
+    /// contro i punti accreditati il giorno dopo (Creator Center, boost esclusi).
+    func pointChecks(days: Int = 30) -> [PointCheck] {
+        let cd = current.creatorDaily ?? [:]
+        let cal = Calendar.current
+        func rate(before day: Date) -> Double? {
+            var pts = 0.0, pr = 0.0
+            for i in 1...30 {
+                guard let d = cal.date(byAdding: .day, value: -i, to: day), let c = cd[Self.dayString(d)], let p = c.point else { continue }
+                pts += p; pr += Double(c.print)
+            }
+            return pr > 0 ? pts / pr : nil
+        }
+        var out: [PointCheck] = []
+        for i in 1...days {
+            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)],
+                  let r = rate(before: d) else { continue }
+            let next = cal.date(byAdding: .day, value: 1, to: d)!
+            var received: Double? = cd[Self.dayString(next)]?.point
+            if Self.dayString(next) == Self.dayString(todayLabel) {
+                let arrived = (pointsTodayIncome ?? 0) - boostsToday.points
+                received = arrived > 0 ? arrived : nil
+            }
+            out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, received: received))
+        }
+        return out
     }
 
     /// Punti che arrivano stasera: i premi delle stampe di ieri (Creator Center se c'è, altrimenti stima).
