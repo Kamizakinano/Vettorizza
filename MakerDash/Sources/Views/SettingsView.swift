@@ -89,6 +89,10 @@ struct SettingsView: View {
                     Text("Le statistiche pubbliche non richiedono login. Il login serve per i punti e avviene direttamente su makerworld.com. L'app prova ad aggiornarsi in background ogni 30 minuti circa (iOS decide quando).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section {
+                    Text("MakerDash versione \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")")
+                        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }.listRowBackground(Color.clear)
             }
             .navigationTitle("Settings")
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item]) { r in
