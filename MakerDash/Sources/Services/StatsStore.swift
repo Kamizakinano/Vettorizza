@@ -395,10 +395,8 @@ final class StatsStore: ObservableObject {
                   let r = rate(before: d) else { continue }
             let next = cal.date(byAdding: .day, value: 1, to: d)!
             var received: Double? = cd[Self.dayString(next)]?.point
-            if Self.dayString(next) == Self.dayString(todayLabel) {
-                let arrived = (pointsTodayIncome ?? 0) - boostsToday.points
-                received = arrived > 0 ? arrived : nil
-            }
+            // il giorno di accredito è oggi: i premi arrivano stasera, quindi non lo conto finché il giorno non è chiuso
+            if Self.dayString(next) == Self.dayString(todayLabel) { received = nil }
             out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, received: received))
         }
         return out
