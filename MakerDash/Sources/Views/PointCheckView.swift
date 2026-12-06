@@ -10,10 +10,6 @@ struct PointCheckView: View {
         let exp = done.map(\.expected).reduce(0, +), rec = done.compactMap(\.received).reduce(0, +)
         let doneM = done.filter { $0.byModel != nil }
         let expM = doneM.compactMap(\.byModel).reduce(0, +), recM = doneM.compactMap(\.received).reduce(0, +)
-        func dayErr(_ rs: [StatsStore.PointCheck], _ f: (StatsStore.PointCheck) -> Double?) -> Int {
-            let e = rs.compactMap { r -> Double? in guard let v = r.received, let x = f(r) else { return nil }; return abs(v - x) }
-            return e.isEmpty ? 0 : Int((e.reduce(0, +) / Double(e.count)).rounded())
-        }
         List {
             Section {
                 HStack {
@@ -63,6 +59,11 @@ struct PointCheckView: View {
         }
         .navigationTitle("Verifica punti")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func dayErr(_ rs: [StatsStore.PointCheck], _ f: (StatsStore.PointCheck) -> Double?) -> Int {
+        let e = rs.compactMap { r -> Double? in guard let v = r.received, let x = f(r) else { return nil }; return abs(v - x) }
+        return e.isEmpty ? 0 : Int((e.reduce(0, +) / Double(e.count)).rounded())
     }
 
     private func box(_ t: String, _ v: Double, _ c: Color, sign: Bool = false) -> some View {
