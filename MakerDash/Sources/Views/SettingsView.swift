@@ -80,8 +80,8 @@ struct SettingsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     } else {
-                        Label("Non collegato: il widget non riceve i dati dell'app (App Group mancante)", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
-                        Text("Gruppo cercato: \(WidgetData.groupID)").font(.caption2).foregroundStyle(.secondary)
+                        Label("Il widget usa i dati pubblici (download, stampe, like, follower, boost). I punti si vedono solo nell'app.", systemImage: "info.circle")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Button("Aggiorna widget") { store.updateWidget(); WidgetCenter.shared.reloadAllTimelines() }
                 }
