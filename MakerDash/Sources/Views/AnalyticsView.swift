@@ -173,7 +173,7 @@ struct AnalyticsView: View {
     @ViewBuilder private var pointsCard: some View {
         if let r = store.pointRates() {
             let pr = store.delta(\.prints)
-            let est = r.perPrint * Double(pr)
+            let est = store.modelForecast(on: store.todayLabel, fallback: r.perPrint) ?? r.perPrint * Double(pr)
             let bt = store.boostsToday
             let tot = est + bt.points
             let y = store.yesterdayRewards(rate: r.perPrint)

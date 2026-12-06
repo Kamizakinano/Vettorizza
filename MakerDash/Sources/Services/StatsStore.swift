@@ -232,6 +232,71 @@ final class StatsStore: ObservableObject {
         return (s.latest.pointsRegular + s.latest.pointsExclusive) - (s.startOfDay.pointsRegular + s.startOfDay.pointsExclusive)
     }
 
+    // MARK: Valore per modello
+    /// Premi per modello: titolo (minuscolo) -> giorno in cui la stampa è stata fatta -> punti.
+    @Published var modelRewards: [String: [String: Double]] = [:]
+    private var modelRewardsLoaded: Date?
+
+    private static func norm(_ t: String) -> String { t.lowercased().trimmingCharacters(in: .whitespaces) }
+
+    /// Scarica i premi di modelli e profili degli ultimi ~35 giorni dallo storico punti (al massimo ogni 3 ore).
+    func loadModelRewards(_ h: String, enabled: Bool) async {
+        guard enabled else { return }
+        if let t = modelRewardsLoaded, Date().timeIntervalSince(t) < 3 * 3600, !modelRewards.isEmpty { return }
+        let cal = Calendar.current
+        let limit = cal.date(byAdding: .day, value: -35, to: Date())!
+        var out: [String: [String: Double]] = [:]
+        var off = 0
+        while off < 3000 {
+            guard let page = await MakerWorldFetcher.shared.fetchPointBills(handle: h, offset: off, limit: 50) else { return }
+            var older = false
+            for b in page.hits {
+                guard let d = b.date else { continue }
+                if d < limit { older = true; break }
+                guard b.change > 0, b.title == "Premio modello" || b.title == "Premio profilo" else { continue }
+                // premio accreditato la sera del giorno dopo la stampa
+                let day = Self.dayString(cal.date(byAdding: .day, value: -1, to: d)!)
+                let name = b.title == "Premio profilo" ? (b.detail.components(separatedBy: " · ").last ?? b.detail) : b.detail
+                out[Self.norm(name), default: [:]][day, default: 0] += b.change
+            }
+            off += page.hits.count
+            if older || page.hits.isEmpty || off >= page.total { break }
+        }
+        guard h == handle else { return }
+        modelRewards = out
+        modelRewardsLoaded = Date()
+    }
+
+    /// Valore di una stampa per ogni modello (id -> pt/stampa), calcolato sugli ultimi 30 giorni.
+    func modelRates() -> [Int: Double] {
+        guard !modelRewards.isEmpty else { return [:] }
+        let cal = Calendar.current
+        var names: [Int: [String]] = [:]
+        for d in designs { names[d.id] = [Self.norm(d.title)] + (d.titleTranslated.map { [Self.norm($0)] } ?? []) }
+        for (id, i) in current.designInfo ?? [:] where names[id] == nil { names[id] = [Self.norm(i.title)] }
+        var pts: [Int: Double] = [:], prints: [Int: Int] = [:]
+        for i in 2...31 {   // giorni già pagati
+            guard let day = cal.date(byAdding: .day, value: -i, to: todayLabel) else { continue }
+            let key = Self.dayString(day)
+            for m in designs(on: day) where m.gain.prints > 0 {
+                guard let ns = names[m.id], let r = ns.compactMap({ modelRewards[$0]?[key] }).first else { continue }
+                pts[m.id, default: 0] += r; prints[m.id, default: 0] += m.gain.prints
+            }
+        }
+        var out: [Int: Double] = [:]
+        for (id, p) in prints where p >= 5 { out[id] = (pts[id] ?? 0) / Double(p) }
+        return out
+    }
+
+    /// Previsione per modello per un giorno: Σ stampe del modello × valore del modello (media generale se manca).
+    func modelForecast(on day: Date, fallback: Double) -> Double? {
+        let rates = modelRates()
+        guard !rates.isEmpty else { return nil }
+        let list = designs(on: day)
+        guard !list.isEmpty else { return nil }
+        return list.reduce(0) { $0 + Double($1.gain.prints) * (rates[$1.id] ?? fallback) }
+    }
+
     /// Somma dei punti entrati oggi dalle voci dello storico punti (esattamente da mezzanotte).
     func loadPointsToday(_ h: String, enabled: Bool) async {
         guard enabled else { return }
@@ -374,7 +439,7 @@ final class StatsStore: ObservableObject {
         return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
     }
 
-    struct PointCheck: Identifiable { let day: Date; let prints: Int; let rate: Double; let expected: Double; let received: Double?; var id: Date { day } }
+    struct PointCheck: Identifiable { let day: Date; let prints: Int; let rate: Double; let expected: Double; let byModel: Double?; let received: Double?; var id: Date { day } }
 
     /// Verifica della previsione: per ogni giorno, stampe × valore (media dei 30 giorni precedenti)
     /// contro i punti accreditati il giorno dopo (Creator Center, boost esclusi).
@@ -397,7 +462,7 @@ final class StatsStore: ObservableObject {
             var received: Double? = cd[Self.dayString(next)]?.point
             // il giorno di accredito è oggi: i premi arrivano stasera, quindi non lo conto finché il giorno non è chiuso
             if Self.dayString(next) == Self.dayString(todayLabel) { received = nil }
-            out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, received: received))
+            out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, byModel: modelForecast(on: d, fallback: r), received: received))
         }
         return out
     }
@@ -410,6 +475,7 @@ final class StatsStore: ObservableObject {
         // quindi per stasera stimo dalle stampe di ieri × valore medio di una stampa.
         let c = current.creatorDaily?[Self.dayString(y)]
         let pr = c?.print ?? dailyGains(\.prints, days: 2).first?.value ?? 0
+        if let m = modelForecast(on: y, fallback: rate) { return (m, pr, true) }
         return (Double(pr) * rate, pr, false)
     }
 
@@ -534,7 +600,8 @@ final class StatsStore: ObservableObject {
             async let hourlyReq: Void = loadHourly()
             let known = ProfileStats(page).pointsKnown == true
             async let ptsReq: Void = loadPointsToday(h, enabled: known)
-            let (all, histRes, _, _) = await (allReq, histReq, hourlyReq, ptsReq)
+            async let mrReq: Void = loadModelRewards(h, enabled: known)
+            let (all, histRes, _, _, _) = await (allReq, histReq, hourlyReq, ptsReq, mrReq)
             if let all, h == handle { record(ProfileStats(page), designs: all) }
             var histFailed = false
             if let hist = histRes {
