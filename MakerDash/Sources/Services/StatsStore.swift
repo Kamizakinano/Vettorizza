@@ -283,18 +283,28 @@ final class StatsStore: ObservableObject {
                 pts[m.id, default: 0] += r; prints[m.id, default: 0] += m.gain.prints
             }
         }
+        // Le stampe per modello registrate dall'app possono essere incomplete (contano da quando apri l'app),
+        // quindi uso solo il valore RELATIVO di ogni modello rispetto alla media degli stessi dati.
+        let totP = prints.values.reduce(0, +), totR = pts.values.reduce(0, +)
+        guard totP > 0, totR > 0 else { return [:] }
+        let avg = totR / Double(totP)
         var out: [Int: Double] = [:]
-        for (id, p) in prints where p >= 5 { out[id] = (pts[id] ?? 0) / Double(p) }
+        for (id, p) in prints where p >= 5 { out[id] = ((pts[id] ?? 0) / Double(p)) / avg }
         return out
     }
 
-    /// Previsione per modello per un giorno: Σ stampe del modello × valore del modello (media generale se manca).
+    /// Previsione per modello per un giorno: stampe totali × valore medio × fattore del mix di modelli stampati
+    /// (modelli che pagano di più alzano la stima, quelli che pagano meno la abbassano).
     func modelForecast(on day: Date, fallback: Double) -> Double? {
-        let rates = modelRates()
-        guard !rates.isEmpty else { return nil }
-        let list = designs(on: day)
-        guard !list.isEmpty else { return nil }
-        return list.reduce(0) { $0 + Double($1.gain.prints) * (rates[$1.id] ?? fallback) }
+        let factors = modelRates()
+        guard !factors.isEmpty else { return nil }
+        let list = designs(on: day).filter { $0.gain.prints > 0 }
+        let n = list.map(\.gain.prints).reduce(0, +)
+        guard n > 0 else { return nil }
+        let mix = list.reduce(0.0) { $0 + Double($1.gain.prints) * (factors[$1.id] ?? 1) } / Double(n)
+        let key = Self.dayString(day)
+        let total = key == Self.dayString(todayLabel) ? delta(\.prints) : (current.creatorDaily?[key]?.print ?? n)
+        return Double(total) * fallback * mix
     }
 
     /// Somma dei punti entrati oggi dalle voci dello storico punti (esattamente da mezzanotte).
