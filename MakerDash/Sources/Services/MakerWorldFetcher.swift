@@ -79,6 +79,26 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
     }
 
     /// Storico giornaliero (ultimo anno) dal Creator Center: richiede il login dell'account.
+    /// Dati della pagina "Iscrizione alla licenza commerciale" (JSON di __NEXT_DATA__.props.pageProps, senza la sessione).
+    func fetchCommercialPage(handle: String) async -> String? {
+        let h = handle.hasPrefix("@") ? String(handle.dropFirst()) : handle
+        let v = webView(for: h)
+        let js = """
+        const r = await fetch('/it/my/commercial-license', {credentials:'include', cache:'no-store'});
+        if (!r.ok) return '';
+        const html = await r.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const el = doc.getElementById('__NEXT_DATA__'); if (!el) return '';
+        const j = JSON.parse(el.textContent);
+        const pp = (j.props && j.props.pageProps) || {};
+        delete pp.session; delete pp._sentryTraceData; delete pp._sentryBaggage;
+        return JSON.stringify(pp, (k, val) => (typeof val === 'string' && val.includes('@') && val.includes('.')) ? '[email]' : val);
+        """
+        guard let res = try? await v.callAsyncJavaScript(js, arguments: [:], contentWorld: .page),
+              let text = res as? String, !text.isEmpty else { return nil }
+        return text
+    }
+
     /// Storico giornaliero del Creator Center (giorni in UTC). Chiede blocchi da 20 giorni,
     /// perché su intervalli lunghi il Creator Center raggruppa più giorni in una voce.
     func fetchCreatorHistory(handle: String, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> [String: CreatorDay]? {
