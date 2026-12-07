@@ -435,17 +435,19 @@ final class StatsStore: ObservableObject {
 
     /// Quanti punti valgono un download e una stampa: regressione sugli ultimi `days` giorni chiusi
     /// del Creator Center (punti da modelli e profili, i boost sono esclusi).
-    func pointRates(days: Int = 30) -> PointRates? {
+    func pointRates(days: Int = 7) -> PointRates? {
         // I punti arrivano a blocchi, quindi giorno per giorno sono irregolari: uso il rapporto sul totale
         // del periodo (punti / stampe). I download da soli non aggiungono punti significativi.
         let cd = current.creatorDaily ?? [:]
         let cal = Calendar.current
         var pts = 0.0, prints = 0.0, n = 0
-        for i in 1...days {
-            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)], let y = c.point else { continue }
+        // stampe del giorno d pagate il giorno d+1 (ultimi `days` giorni già pagati)
+        for i in 2...(days + 1) {
+            guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)],
+                  let y = cd[Self.dayString(cal.date(byAdding: .day, value: 1, to: d)!)]?.point else { continue }
             pts += y; prints += Double(c.print); n += 1
         }
-        guard n >= 7, prints > 0 else { return nil }
+        guard n >= 4, prints > 0 else { return nil }
         return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
     }
 
@@ -458,8 +460,10 @@ final class StatsStore: ObservableObject {
         let cal = Calendar.current
         func rate(before day: Date) -> Double? {
             var pts = 0.0, pr = 0.0
-            for i in 1...30 {
-                guard let d = cal.date(byAdding: .day, value: -i, to: day), let c = cd[Self.dayString(d)], let p = c.point else { continue }
+            // i punti accreditati il giorno d+1 pagano le stampe del giorno d: valore = punti(d+1) / stampe(d), ultimi 7 giorni
+            for i in 1...7 {
+                guard let d = cal.date(byAdding: .day, value: -i, to: day), let c = cd[Self.dayString(d)],
+                      let p = cd[Self.dayString(cal.date(byAdding: .day, value: 1, to: d)!)]?.point else { continue }
                 pts += p; pr += Double(c.print)
             }
             return pr > 0 ? pts / pr : nil
