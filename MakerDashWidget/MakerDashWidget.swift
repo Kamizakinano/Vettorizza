@@ -14,7 +14,7 @@ struct Provider: TimelineProvider {
             var w = fromApp ?? WidgetData(updated: .distantPast, handle: "Kamy29")
             await PublicStats.merge(into: &w, standalone: fromApp == nil)
             let e = Entry(date: Date(), data: w.updated == .distantPast ? nil : w)
-            completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(30 * 60))))
+            completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(15 * 60))))
         }
     }
 }
@@ -100,12 +100,13 @@ struct PointsView: View {
                 }
             } else { NoData() }
         }
+        .foregroundStyle(.white)
         .containerBackground(bg, for: .widget)
     }
 
     @ViewBuilder func pointsBlock(_ w: WidgetData, big: Bool) -> some View {
         if let p = w.points {
-            Text(fmt(p) + (big ? "" : "")).font(.system(size: big ? 34 : 30, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1)
+            Text(fmt(p) + (big ? "" : "")).font(.system(size: big ? 34 : 30, weight: .bold)).foregroundStyle(.white).minimumScaleFactor(0.6).lineLimit(1)
             Text("+\(fmt(w.pointsToday)) oggi" + (w.perDay.map { " · ~\(fmt($0))/g" } ?? "")).font(.caption.bold()).foregroundStyle(.green).lineLimit(1)
         } else {
             Text("Punti visibili solo nell'app").font(.caption).foregroundStyle(.secondary)
@@ -159,7 +160,7 @@ struct PointsView: View {
             Header(text: "MakerDash · \(w.handle)", updated: w.updated)
             HStack(alignment: .firstTextBaseline) {
                 if let p = w.points {
-                    Text("\(fmt(p)) pt").font(.system(size: 34, weight: .bold))
+                    Text("\(fmt(p)) pt").font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
                     Text("+\(fmt(w.pointsToday)) oggi").font(.subheadline.bold()).foregroundStyle(.green)
                 }
             }
@@ -218,7 +219,8 @@ struct TodayView: View {
                     Spacer(minLength: 0)
                 }
             } else { NoData() }
-        }.containerBackground(bg, for: .widget)
+        }.foregroundStyle(.white)
+        .containerBackground(bg, for: .widget)
     }
     func line(_ t: String, _ v: Int, _ c: Color) -> some View {
         HStack(spacing: 6) {
