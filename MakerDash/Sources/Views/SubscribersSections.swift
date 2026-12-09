@@ -1,9 +1,11 @@
 import SwiftUI
+import UIKit
 
 /// Sezione "Abbonati" della scheda Buoni.
 struct SubscribersSections: View {
     @EnvironmentObject var store: StatsStore
     @StateObject private var ss = SubscribersStore()
+    @State private var copied = false
 
     private func usd(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(2))) + " $" }
 
@@ -43,11 +45,14 @@ struct SubscribersSections: View {
                     }
                 }
                 if !ss.loading && ss.members.isEmpty {
-                    Text("Non riesco ancora a leggere l'elenco dei membri da MakerWorld. Tocca \"Invia dati a Claude\" e mandami il file: così sistemo la lettura.")
+                    Text("Non riesco ancora a leggere l'elenco dei membri da MakerWorld. Tocca \"Copia dati per Claude\" e incolla il testo nella chat: così sistemo la lettura.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let r = ss.raw {
-                    ShareLink(item: r, preview: SharePreview("Dati abbonati MakerDash")) { Label("Invia dati a Claude", systemImage: "square.and.arrow.up") }
+                    Button {
+                        UIPasteboard.general.string = r
+                        copied = true
+                    } label: { Label(copied ? "Copiato! Ora incollalo nella chat con Claude" : "Copia dati per Claude", systemImage: copied ? "checkmark" : "doc.on.doc") }
                         .font(.caption)
                 }
                 Button("Aggiorna") { Task { await ss.load(handle: store.handle) } }.font(.caption)

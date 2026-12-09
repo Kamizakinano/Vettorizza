@@ -26,7 +26,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.makerdash
         CODE_SIGN_ENTITLEMENTS: MakerDash/App.entitlements
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.6.0"
+        MARKETING_VERSION: "1.6.1"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -47,6 +47,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.makerdash.widget
         CODE_SIGN_ENTITLEMENTS: MakerDashWidget/Widget.entitlements
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.6.0"
+        MARKETING_VERSION: "1.6.1"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"

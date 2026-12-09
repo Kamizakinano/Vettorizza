@@ -31,8 +31,23 @@ final class SubscribersStore: ObservableObject {
         loading = true; defer { loading = false }
         async let rateReq: Void = loadRate()
         guard let text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle) else { _ = await rateReq; return }
-        raw = text
-        if let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { parse(obj) }
+        var combined: [String: Any] = [:]
+        if let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { combined["page"] = obj }
+        // risposte delle API caricate dalla pagina (schede Membri e Saldi)
+        if let cap = await MakerWorldFetcher.shared.captureCommercialAPIs(handle: handle),
+           let arr = try? JSONSerialization.jsonObject(with: Data(cap.utf8)) as? [[String: Any]] {
+            var apis: [String: Any] = [:]
+            for e in arr {
+                guard let u = e["u"] as? String, let b = e["b"] as? String,
+                      let j = try? JSONSerialization.jsonObject(with: Data(b.utf8)) else { continue }
+                apis[u] = j
+            }
+            combined["apis"] = apis
+        }
+        if let d = try? JSONSerialization.data(withJSONObject: combined, options: [.prettyPrinted, .sortedKeys]) {
+            raw = String(decoding: d, as: UTF8.self)
+        }
+        parse(combined)
         _ = await rateReq
         notifyNew()
     }

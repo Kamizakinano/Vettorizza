@@ -99,6 +99,46 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
         return text
     }
 
+    /// Apre davvero la pagina della licenza commerciale in una vista invisibile (stessi cookie dell'account),
+    /// tocca le schede "Membri" e "Saldi" e registra le risposte delle API che la pagina carica.
+    func captureCommercialAPIs(handle: String) async -> String? {
+        let h = handle.hasPrefix("@") ? String(handle.dropFirst()) : handle
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeID(for: h))
+        let hook = """
+        (function(){
+          window.__md = [];
+          const keep = (u, t) => { try { if (u && u.includes('/api/') && t && t.length < 400000) window.__md.push({u: u, b: t}); } catch(e){} };
+          const of = window.fetch;
+          window.fetch = async function(){ const r = await of.apply(this, arguments);
+            try { const u = (arguments[0] && arguments[0].url) || String(arguments[0]); r.clone().text().then(t => keep(u, t)); } catch(e){}
+            return r; };
+          const oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function(m, u){ this.__u = u; return oo.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function(){ this.addEventListener('load', () => keep(String(this.__u), this.responseText)); return os.apply(this, arguments); };
+        })();
+        """
+        cfg.userContentController.addUserScript(WKUserScript(source: hook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 900), configuration: cfg)
+        v.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        v.load(URLRequest(url: URL(string: "https://makerworld.com/it/my/commercial-license")!))
+        try? await Task.sleep(for: .seconds(8))
+        let click = """
+        const want = [t];
+        const els = Array.from(document.querySelectorAll('div,span,button,a,li'));
+        const el = els.find(e => e.children.length === 0 && want.includes((e.innerText || '').trim()));
+        if (el) { el.click(); return 'ok'; } return 'no';
+        """
+        for tab in ["Membri", "Members", "Saldi", "Balance"] {
+            _ = try? await v.callAsyncJavaScript(click, arguments: ["t": tab], contentWorld: .page)
+            try? await Task.sleep(for: .seconds(3))
+        }
+        let res = try? await v.callAsyncJavaScript("return JSON.stringify(window.__md || []);", arguments: [:], contentWorld: .page)
+        guard let text = res as? String else { return nil }
+        // nascondo eventuali email
+        return text.replacingOccurrences(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", with: "[email]", options: .regularExpression)
+    }
+
     /// Storico giornaliero del Creator Center (giorni in UTC). Chiede blocchi da 20 giorni,
     /// perché su intervalli lunghi il Creator Center raggruppa più giorni in una voce.
     func fetchCreatorHistory(handle: String, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> [String: CreatorDay]? {
