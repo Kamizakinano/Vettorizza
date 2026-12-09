@@ -73,7 +73,11 @@ final class SubscribersStore: ObservableObject {
         arrays(obj, &arr)
         // livelli: elementi con un prezzo mensile o con nome livello e numero utenti
         var lv: [SubscriptionLevel] = []
-        for (_, a) in arr where a.contains(where: { $0.keys.contains { $0.lowercased().contains("month") || $0.lowercased().contains("price") } }) {
+        func looksLikeLevel(_ d: [String: Any]) -> Bool {
+            d.keys.contains { $0.lowercased().contains("month") || $0.lowercased().contains("price") }
+        }
+        for (_, a) in arr {
+            guard a.contains(where: looksLikeLevel) else { continue }
             for d in a {
                 guard let n = str(d, ["name", "title", "levelName", "tierName"]) else { continue }
                 let users = Int(num(d, ["userCount", "memberCount", "subscriberCount", "users", "count", "subscribeCount"]) ?? 0)
@@ -85,7 +89,14 @@ final class SubscribersStore: ObservableObject {
         levels = lv
         // membri: elementi con un nome utente e una data
         var ms: [Subscriber] = []
-        for (_, a) in arr where a.contains(where: { d in d.keys.contains { k in let l = k.lowercased(); return l.contains("nick") || l.contains("username") || l == "name" } } && d.keys.contains { $0.lowercased().contains("time") || $0.lowercased().contains("date") } }) {
+        func looksLikeMember(_ d: [String: Any]) -> Bool {
+            let ks = d.keys.map { $0.lowercased() }
+            let hasName = ks.contains { $0.contains("nick") || $0.contains("username") || $0 == "name" || $0 == "user" || $0 == "userinfo" }
+            let hasDate = ks.contains { $0.contains("time") || $0.contains("date") }
+            return hasName && hasDate
+        }
+        for (_, a) in arr {
+            guard a.contains(where: looksLikeMember) else { continue }
             for d in a {
                 let user = (d["user"] as? [String: Any]) ?? (d["userInfo"] as? [String: Any]) ?? d
                 guard let n = str(user, ["nickname", "nickName", "name", "userName", "handle"]) else { continue }
