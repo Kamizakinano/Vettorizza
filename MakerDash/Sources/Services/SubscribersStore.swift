@@ -1,53 +1,63 @@
 import Foundation
 import UserNotifications
 
-/// Abbonati alla licenza commerciale, letti dalla pagina di MakerWorld.
+/// Abbonati alla licenza commerciale, letti dalla pagina /my/commercial-license di MakerWorld.
 struct Subscriber: Identifiable, Codable, Equatable {
     var id: String { name + level }
     var name: String
     var level: String
     var plan: String
     var joined: String
+    var nextBilling: String
     var status: String
+    var active: Bool
 }
 struct SubscriptionLevel: Identifiable, Codable, Equatable {
     var id: String { name }
     var name: String
     var users: Int
     var monthly: Double?
+    var quarterly: Double?
+    var yearly: Double?
+}
+struct SubscriptionPayment: Identifiable, Codable, Equatable {
+    var id: String
+    var name: String
+    var level: String
+    var gross: Double
+    var net: Double
+    var date: String
+    var paid: Bool
+    var payoutDate: String
 }
 
 @MainActor
 final class SubscribersStore: ObservableObject {
     @Published var members: [Subscriber] = []
     @Published var levels: [SubscriptionLevel] = []
+    @Published var payments: [SubscriptionPayment] = []
     @Published var dueThisMonth: Double?
     @Published var totalIncome: Double?
+    @Published var receivedIncome: Double?
+    @Published var pendingIncome: Double?
     @Published var raw: String?
     @Published var loading = false
+    @Published var loaded = false
     @Published var eurRate: Double = UserDefaults.standard.object(forKey: "usdEur") as? Double ?? 0.92
 
     func load(handle: String) async {
-        loading = true; defer { loading = false }
+        loading = true; defer { loading = false; loaded = true }
         async let rateReq: Void = loadRate()
-        guard let text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle) else { _ = await rateReq; return }
-        var combined: [String: Any] = [:]
-        if let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { combined["page"] = obj }
-        // risposte delle API caricate dalla pagina (schede Membri e Saldi)
-        if let cap = await MakerWorldFetcher.shared.captureCommercialAPIs(handle: handle),
-           let arr = try? JSONSerialization.jsonObject(with: Data(cap.utf8)) as? [[String: Any]] {
-            var apis: [String: Any] = [:]
-            for e in arr {
-                guard let u = e["u"] as? String, let b = e["b"] as? String,
-                      let j = try? JSONSerialization.jsonObject(with: Data(b.utf8)) else { continue }
-                apis[u] = j
-            }
-            combined["apis"] = apis
-        }
-        if let d = try? JSONSerialization.data(withJSONObject: combined, options: [.prettyPrinted, .sortedKeys]) {
+        guard let text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle),
+              let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { _ = await rateReq; return }
+        // copia per la diagnosi, senza le traduzioni (enormi e inutili)
+        var slim = obj
+        slim.removeValue(forKey: "_nextI18Next")
+        slim.removeValue(forKey: "config")
+        if let d = try? JSONSerialization.data(withJSONObject: slim, options: [.prettyPrinted, .sortedKeys]) {
             raw = String(decoding: d, as: UTF8.self)
         }
-        parse(combined)
+        parse(obj)
         _ = await rateReq
         notifyNew()
     }
@@ -62,86 +72,82 @@ final class SubscribersStore: ObservableObject {
         UserDefaults.standard.set(r, forKey: "usdEur")
     }
 
-    // MARK: lettura "tollerante": la struttura esatta della pagina non è nota, cerco i campi per nome
-    private func str(_ d: [String: Any], _ keys: [String]) -> String? {
-        for k in keys { if let v = d[k] as? String, !v.isEmpty { return v }; if let v = d[k] as? NSNumber { return v.stringValue } }
+    // MARK: lettura
+    private func num(_ v: Any?) -> Double? {
+        if let n = v as? NSNumber { return n.doubleValue }
+        if let s = v as? String { return Double(s) }
         return nil
     }
-    private func num(_ d: [String: Any], _ keys: [String]) -> Double? {
-        for k in keys {
-            if let v = d[k] as? NSNumber { return v.doubleValue }
-            if let v = d[k] as? String, let x = Double(v) { return x }
-        }
-        return nil
+    private func amount(_ v: Any?) -> Double? { num((v as? [String: Any])?["amount"]) }
+
+    private static let isoIn: ISO8601DateFormatter = ISO8601DateFormatter()
+    /// "2026-12-05T07:12:13Z" → "05/12/2026" (vuoto per le date fittizie del 1970)
+    private func day(_ v: Any?) -> String {
+        guard let s = v as? String, let d = Self.isoIn.date(from: s), d.timeIntervalSince1970 > 86_400 else { return "" }
+        return d.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year())
     }
-    private func arrays(_ o: Any, _ out: inout [(String, [[String: Any]])], _ path: String = "") {
-        if let d = o as? [String: Any] { for (k, v) in d { arrays(v, &out, path + "." + k) } }
-        else if let a = o as? [Any] {
-            let ds = a.compactMap { $0 as? [String: Any] }
-            if !ds.isEmpty { out.append((path, ds)) }
-            for v in a { arrays(v, &out, path) }
+    private func period(_ p: Any?) -> String {
+        switch p as? String {
+        case "month": return "Mensile"
+        case "quarter": return "Trimestrale"
+        case "year": return "Annuale"
+        default: return (p as? String) ?? ""
         }
     }
 
-    private func parse(_ obj: Any) {
-        var arr: [(String, [[String: Any]])] = []
-        arrays(obj, &arr)
-        // livelli: elementi con un prezzo mensile o con nome livello e numero utenti
-        var lv: [SubscriptionLevel] = []
-        func looksLikeLevel(_ d: [String: Any]) -> Bool {
-            d.keys.contains { $0.lowercased().contains("month") || $0.lowercased().contains("price") }
+    private func parse(_ page: [String: Any]) {
+        let detail = page["detail"] as? [String: Any] ?? [:]
+        levels = (detail["membershipLevels"] as? [[String: Any]] ?? []).compactMap { l in
+            guard let t = l["title"] as? String else { return nil }
+            return SubscriptionLevel(name: t, users: Int(num(l["memberCnt"]) ?? 0),
+                                     monthly: num(l["monthlyFee"]), quarterly: num(l["quarterlyFee"]), yearly: num(l["yearlyFee"]))
         }
-        for (_, a) in arr {
-            guard a.contains(where: looksLikeLevel) else { continue }
-            for d in a {
-                guard let n = str(d, ["name", "title", "levelName", "tierName"]) else { continue }
-                let users = Int(num(d, ["userCount", "memberCount", "subscriberCount", "users", "count", "subscribeCount"]) ?? 0)
-                let m = num(d, ["monthlyPrice", "monthPrice", "priceMonthly", "monthly", "price"])
-                if !lv.contains(where: { $0.name == n }) { lv.append(SubscriptionLevel(name: n, users: users, monthly: m.map { $0 > 100 ? $0 / 100 : $0 })) }
+        dueThisMonth = num(detail["incomeCurrentMonth"])
+        totalIncome = num(detail["incomeTotal"])
+
+        let mHits = (page["members"] as? [String: Any])?["hits"] as? [[String: Any]] ?? []
+        members = mHits.compactMap { m in
+            let u = m["userInfo"] as? [String: Any] ?? [:]
+            guard let n = (u["name"] as? String) ?? (u["handle"] as? String) else { return nil }
+            let lvl = (m["membershipLevelInfo"] as? [String: Any])?["title"] as? String ?? ""
+            let st = Int(num(m["status"]) ?? 0)
+            let status: String
+            switch st {
+            case 1: status = "Attivo"
+            case 2: status = "Attivo · disdetto"
+            case 3: status = "Scaduto"
+            default: status = "Stato \(st)"
             }
-            if !lv.isEmpty { break }
+            return Subscriber(name: n, level: lvl, plan: period(m["membershipLevelPeriod"]),
+                              joined: day(m["joinAt"]), nextBilling: day(m["nextBillingAt"]),
+                              status: status, active: st == 1 || st == 2)
         }
-        levels = lv
-        // membri: elementi con un nome utente e una data
-        var ms: [Subscriber] = []
-        func looksLikeMember(_ d: [String: Any]) -> Bool {
-            let ks = d.keys.map { $0.lowercased() }
-            let hasName = ks.contains { $0.contains("nick") || $0.contains("username") || $0 == "name" || $0 == "user" || $0 == "userinfo" }
-            let hasDate = ks.contains { $0.contains("time") || $0.contains("date") }
-            return hasName && hasDate
-        }
-        for (_, a) in arr {
-            guard a.contains(where: looksLikeMember) else { continue }
-            for d in a {
-                let user = (d["user"] as? [String: Any]) ?? (d["userInfo"] as? [String: Any]) ?? d
-                guard let n = str(user, ["nickname", "nickName", "name", "userName", "handle"]) else { continue }
-                let level = str(d, ["levelName", "tierName", "membershipName", "level", "name"]) ?? ""
-                ms.append(Subscriber(name: n, level: level == n ? "" : level,
-                                     plan: str(d, ["planName", "plan", "period", "cycle", "billingCycle"]) ?? "",
-                                     joined: String((str(d, ["joinTime", "subscribeTime", "createTime", "startTime", "date"]) ?? "").prefix(10)),
-                                     status: str(d, ["statusText", "status", "state"]) ?? ""))
-            }
-            if !ms.isEmpty { break }
-        }
-        members = ms
-        dueThisMonth = arr.isEmpty ? nil : nil
-        if let d = obj as? [String: Any] {
-            func find(_ o: Any, _ keys: [String]) -> Double? {
-                if let d = o as? [String: Any] {
-                    if let v = num(d, keys) { return v }
-                    for v in d.values { if let x = find(v, keys) { return x } }
-                }
-                return nil
-            }
-            dueThisMonth = find(d, ["amountDue", "dueAmount", "thisMonthAmount", "currentMonthAmount", "payableAmount"])
-            totalIncome = find(d, ["totalIncome", "totalRevenue", "totalAmount", "income"])
+
+        let hist = page["history"] as? [String: Any] ?? [:]
+        receivedIncome = amount(hist["receivedIncome"])
+        pendingIncome = amount(hist["pendingIncome"])
+        if let t = amount(hist["totalIncome"]) { totalIncome = t }
+        payments = (hist["hits"] as? [[String: Any]] ?? []).map { h in
+            let fee = h["subscriptionFee"] as? [String: Any] ?? [:]
+            return SubscriptionPayment(id: (h["billNo"] as? String) ?? UUID().uuidString,
+                                       name: (h["payerName"] as? String) ?? "",
+                                       level: (h["levelTitle"] as? String) ?? "",
+                                       gross: amount(fee["grossFee"]) ?? 0,
+                                       net: amount(fee["creatorIncome"]) ?? num(h["income"]) ?? 0,
+                                       date: day(h["billAt"]),
+                                       paid: Int(num(h["status"]) ?? 0) == 2,
+                                       payoutDate: day(h["disburseTime"]))
         }
     }
+
+    var netTotal: Double { payments.reduce(0) { $0 + $1.net } }
+    var activeCount: Int { members.isEmpty ? levels.map(\.users).reduce(0, +) : members.filter(\.active).count }
 
     private func notifyNew() {
         let key = "subscribers.known"
         let known = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
-        let now = Set(members.map(\.name))
+        let now = Set(members.filter(\.active).map(\.name))
+        guard !members.isEmpty else { return }
         defer { UserDefaults.standard.set(Array(now), forKey: key) }
         guard !known.isEmpty else { return }
         for n in now.subtracting(known) { post("🎉 Nuovo abbonato", "\(n) si è abbonato alla tua licenza commerciale.") }
