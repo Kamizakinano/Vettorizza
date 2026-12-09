@@ -44,6 +44,37 @@ final class SubscribersStore: ObservableObject {
     @Published var loading = false
     @Published var loaded = false
     @Published var eurRate: Double = UserDefaults.standard.object(forKey: "usdEur") as? Double ?? 0.92
+    /// Euro realmente arrivati su PayPal per ogni pagamento (chiave = numero ordine).
+    @Published var realEUR: [String: Double] = {
+        var d = UserDefaults.standard.dictionary(forKey: "subs.realEur") as? [String: Double] ?? [:]
+        // valori comunicati dall'utente
+        if d["MO20261205151213FMPI"] == nil { d["MO20261205151213FMPI"] = 6.69 }
+        if d["MO20261030075735DYO4"] == nil { d["MO20261030075735DYO4"] = 39.36 }
+        return d
+    }()
+
+    func setReal(_ id: String, _ v: Double?) {
+        realEUR[id] = v
+        UserDefaults.standard.set(realEUR, forKey: "subs.realEur")
+    }
+
+    /// Quanto PayPal restituisce rispetto al cambio BCE (la conversione USD→EUR ha un ricarico).
+    /// Calcolato dai pagamenti di cui conosco l'importo reale; altrimenti ~4% in meno.
+    var paypalFactor: Double {
+        let r = payments.compactMap { p -> Double? in
+            guard let e = realEUR[p.id], p.net > 0 else { return nil }
+            return e / (p.net * eurRate)
+        }
+        guard !r.isEmpty else { return 0.96 }
+        return min(1, max(0.85, r.reduce(0, +) / Double(r.count)))
+    }
+    /// Euro che arrivano (reali se noti, altrimenti stimati).
+    func euros(_ p: SubscriptionPayment) -> (value: Double, real: Bool) {
+        if let e = realEUR[p.id] { return (e, true) }
+        return (p.net * eurRate * paypalFactor, false)
+    }
+    var netEurTotal: Double { payments.reduce(0) { $0 + euros($1).value } }
+    func eurNet(_ usd: Double) -> String { (usd * eurRate * paypalFactor).formatted(.currency(code: "EUR")) }
 
     func load(handle: String) async {
         loading = true; defer { loading = false; loaded = true }
@@ -64,7 +95,7 @@ final class SubscribersStore: ObservableObject {
 
     /// Cambio USD → EUR del giorno (BCE, tramite frankfurter.app).
     private func loadRate() async {
-        guard let u = URL(string: "https://api.frankfurter.app/latest?from=USD&to=EUR"),
+        guard let u = URL(string: "https://api.frankfurter.dev/v1/latest?from=USD&to=EUR"),
               let (d, _) = try? await URLSession.shared.data(from: u),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let r = (j["rates"] as? [String: Any])?["EUR"] as? Double else { return }

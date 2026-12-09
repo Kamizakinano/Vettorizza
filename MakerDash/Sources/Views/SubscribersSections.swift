@@ -6,6 +6,8 @@ struct SubscribersSections: View {
     @EnvironmentObject var store: StatsStore
     @StateObject private var ss = SubscribersStore()
     @State private var copied = false
+    @State private var editing: SubscriptionPayment?
+    @State private var input = ""
 
     private func usd(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(v.rounded() == v ? 0 : 2))) + " $" }
 
@@ -14,15 +16,15 @@ struct SubscribersSections: View {
             Section {
                 HStack {
                     box("\(ss.activeCount)", "abbonati", .primary)
-                    if let d = ss.dueThisMonth { box(usd(d), ss.eur(d) + "\nquesto mese", .green) }
-                    if let t = ss.totalIncome { box(usd(t), ss.eur(t) + "\ntotale lordo", .secondary) }
+                    if let d = ss.dueThisMonth { box(usd(d), "lordo\nquesto mese", .green) }
+                    if let t = ss.totalIncome { box(usd(t), "lordo\ntotale", .secondary) }
                 }
                 if !ss.payments.isEmpty {
                     let n = ss.netTotal
                     HStack {
-                        Text("Netto per te").font(.caption)
+                        Text("Netto su PayPal").font(.caption)
                         Spacer()
-                        Text("\(usd(n)) · \(ss.eur(n))").font(.caption.bold().monospacedDigit()).foregroundStyle(.green)
+                        Text("\(usd(n)) · \(ss.netEurTotal.formatted(.currency(code: "EUR")))").font(.caption.bold().monospacedDigit()).foregroundStyle(.green)
                     }
                 }
                 if let r = ss.receivedIncome, let p = ss.pendingIncome {
@@ -32,7 +34,9 @@ struct SubscribersSections: View {
                         Text("In attesa \(usd(p))").font(.caption2).foregroundStyle(.orange)
                     }.foregroundStyle(.secondary)
                 }
-                Text("Cambio 1 $ = \(ss.eurRate.formatted(.number.precision(.fractionLength(4)))) €").font(.caption2).foregroundStyle(.secondary)
+                let pp = ss.eurRate * ss.paypalFactor
+                Text("Cambio BCE 1 $ = \(ss.eurRate.formatted(.number.precision(.fractionLength(4)))) € · PayPal ≈ \(pp.formatted(.number.precision(.fractionLength(4)))) € (−\(((1 - ss.paypalFactor) * 100).formatted(.number.precision(.fractionLength(1))))%)")
+                    .font(.caption2).foregroundStyle(.secondary)
             } header: { Text("Licenza commerciale") }
 
             Section("Membri") {
@@ -70,12 +74,21 @@ struct SubscribersSections: View {
                             HStack {
                                 Text("\(p.level) · \(p.date) · lordo \(usd(p.gross))")
                                 Spacer()
-                                Text(ss.eur(p.net))
+                                let e = ss.euros(p)
+                                Text((e.real ? "" : "≈ ") + e.value.formatted(.currency(code: "EUR")) + (e.real ? " reali" : ""))
+                                    .foregroundStyle(e.real ? Color.primary : Color.secondary)
                             }.font(.caption2).foregroundStyle(.secondary)
                             Text(p.paid ? "Pagato" : "In attesa · arriva il \(p.payoutDate)")
                                 .font(.caption2).foregroundStyle(p.paid ? .green : .orange)
                         }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            editing = p
+                            input = ss.realEUR[p.id].map { $0.formatted(.number.precision(.fractionLength(2))) } ?? ""
+                        }
                     }
+                    Text("Tocca un pagamento per inserire gli euro realmente arrivati su PayPal: la stima degli altri si adatta.")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
 
@@ -108,6 +121,17 @@ struct SubscribersSections: View {
             }
         }
         .task { if ss.raw == nil { await ss.load(handle: store.handle) } }
+        .alert("Euro arrivati su PayPal", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            TextField("es. 6,69", text: $input).keyboardType(.decimalPad)
+            Button("Salva") {
+                if let p = editing { ss.setReal(p.id, Double(input.replacingOccurrences(of: ",", with: "."))) }
+                editing = nil
+            }
+            Button("Cancella valore", role: .destructive) { if let p = editing { ss.setReal(p.id, nil) }; editing = nil }
+            Button("Annulla", role: .cancel) { editing = nil }
+        } message: {
+            if let p = editing { Text("\(p.name) · netto \(usd(p.net))") }
+        }
     }
 
     private func box(_ v: String, _ t: String, _ c: Color) -> some View {
