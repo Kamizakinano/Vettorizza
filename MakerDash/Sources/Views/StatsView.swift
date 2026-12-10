@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StatsView: View {
     @EnvironmentObject var store: StatsStore
+    @EnvironmentObject var subs: SubscribersStore
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
@@ -33,6 +34,7 @@ struct StatsView: View {
                 if let s = store.stats {
                     if s.pointsKnown == true { NavigationLink { PointsHistoryView() } label: { pointsCard(s) }.buttonStyle(.plain) } else { Text("Punti: accedi con questo account in Settings → Login per i punti").font(.caption).foregroundStyle(.secondary).padding() }
                     boostCard
+                    if subs.hasProgram { SubscribersCard() }
                     LazyVGrid(columns: cols, spacing: 8) {
                         link("Followers", "person.2", .cyan, \.followers)
                         NavigationLink { PointsHistoryView() } label: { tile("Boosts", "bolt", .yellow, \.boosts) }.buttonStyle(.plain)
@@ -64,10 +66,12 @@ struct StatsView: View {
                     else { Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") } }
                 }
             }
+            .task(id: store.handle) { if !store.handle.isEmpty { await subs.load(handle: store.handle) } }
             .refreshable {
+                async let s: Void = subs.load(handle: store.handle)
                 async let h: Void = store.loadHourly()
                 async let r: Void = store.refresh()
-                _ = await (h, r)
+                _ = await (s, h, r)
             }
             .task { await store.refreshIfStale(300) }
         }

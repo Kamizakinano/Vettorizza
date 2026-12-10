@@ -4,7 +4,7 @@ import UIKit
 /// Sezione "Abbonati" della scheda Buoni.
 struct SubscribersSections: View {
     @EnvironmentObject var store: StatsStore
-    @StateObject private var ss = SubscribersStore()
+    @EnvironmentObject var ss: SubscribersStore
     @State private var copied = false
     @State private var editing: SubscriptionPayment?
     @State private var input = ""
@@ -120,7 +120,7 @@ struct SubscribersSections: View {
                 }
             }
         }
-        .task { if ss.raw == nil { await ss.load(handle: store.handle) } }
+        .task { if ss.raw == nil && !ss.loading { await ss.load(handle: store.handle) } }
         .alert("Euro arrivati su PayPal", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("es. 6,69", text: $input).keyboardType(.decimalPad)
             Button("Salva") {
@@ -139,5 +139,41 @@ struct SubscribersSections: View {
             Text(v).font(.headline.monospacedDigit()).foregroundStyle(c)
             Text(t).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity)
+    }
+}
+
+/// Pagina "Abbonati" (licenza commerciale), aperta dalla scheda Stats.
+struct SubscribersView: View {
+    var body: some View {
+        List { SubscribersSections() }
+            .navigationTitle("Abbonati")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Riquadro riassuntivo nella scheda Stats.
+struct SubscribersCard: View {
+    @EnvironmentObject var ss: SubscribersStore
+    var body: some View {
+        NavigationLink { SubscribersView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.crop.circle.badge.checkmark").font(.title2).foregroundStyle(.purple)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Licenza commerciale · \(ss.activeCount) \(ss.activeCount == 1 ? "abbonato" : "abbonati")").font(.subheadline.bold())
+                    Text("Ricevuti \(ss.receivedEur.formatted(.currency(code: "EUR"))) su PayPal")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let n = ss.nextPayout {
+                        let e = ss.euros(n)
+                        Text("In arrivo \(e.real ? "" : "≈ ")\(e.value.formatted(.currency(code: "EUR"))) il \(n.payoutDate)")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.purple.opacity(0.12)))
+            .padding(.horizontal)
+        }.buttonStyle(.plain)
     }
 }

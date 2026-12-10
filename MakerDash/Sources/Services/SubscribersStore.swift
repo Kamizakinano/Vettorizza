@@ -29,6 +29,7 @@ struct SubscriptionPayment: Identifiable, Codable, Equatable {
     var date: String
     var paid: Bool
     var payoutDate: String
+    var payoutAt: Date?
 }
 
 @MainActor
@@ -76,7 +77,14 @@ final class SubscribersStore: ObservableObject {
     var netEurTotal: Double { payments.reduce(0) { $0 + euros($1).value } }
     func eurNet(_ usd: Double) -> String { (usd * eurRate * paypalFactor).formatted(.currency(code: "EUR")) }
 
+    private var handle = ""
+
     func load(handle: String) async {
+        if handle != self.handle {   // altro account: niente dati dell'account precedente
+            self.handle = handle
+            members = []; levels = []; payments = []; dueThisMonth = nil; totalIncome = nil
+            receivedIncome = nil; pendingIncome = nil; raw = nil; loaded = false
+        }
         loading = true; defer { loading = false; loaded = true }
         async let rateReq: Void = loadRate()
         guard let text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle),
@@ -91,7 +99,31 @@ final class SubscribersStore: ObservableObject {
         parse(obj)
         _ = await rateReq
         notifyNew()
+        schedulePayouts()
     }
+
+    /// Notifica programmata per il giorno in cui ogni pagamento arriva su PayPal.
+    private func schedulePayouts() {
+        let center = UNUserNotificationCenter.current()
+        for p in payments {
+            let id = "payout-\(p.id)"
+            guard !p.paid, let at = p.payoutAt, at > Date() else { center.removePendingNotificationRequests(withIdentifiers: [id]); continue }
+            let e = euros(p)
+            let c = UNMutableNotificationContent()
+            c.title = "💸 Soldi in arrivo su PayPal"
+            c.body = "\(e.real ? "" : "circa ")\(e.value.formatted(.currency(code: "EUR"))) dall'abbonamento di \(p.name) (\(p.level))."
+            c.sound = .default
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
+    }
+
+    /// C'è un programma di licenza commerciale per questo account?
+    var hasProgram: Bool { !levels.isEmpty || !members.isEmpty }
+    /// Prossimo pagamento in arrivo.
+    var nextPayout: SubscriptionPayment? { payments.filter { !$0.paid }.min { ($0.payoutAt ?? .distantFuture) < ($1.payoutAt ?? .distantFuture) } }
+    var pendingEur: Double { payments.filter { !$0.paid }.reduce(0) { $0 + euros($1).value } }
+    var receivedEur: Double { payments.filter(\.paid).reduce(0) { $0 + euros($1).value } }
 
     /// Cambio USD → EUR del giorno (BCE, tramite frankfurter.app).
     private func loadRate() async {
@@ -167,7 +199,8 @@ final class SubscribersStore: ObservableObject {
                                        net: amount(fee["creatorIncome"]) ?? num(h["income"]) ?? 0,
                                        date: day(h["billAt"]),
                                        paid: Int(num(h["status"]) ?? 0) == 2,
-                                       payoutDate: day(h["disburseTime"]))
+                                       payoutDate: day(h["disburseTime"]),
+                                       payoutAt: (h["disburseTime"] as? String).flatMap { Self.isoIn.date(from: $0) })
         }
     }
 
