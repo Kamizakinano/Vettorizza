@@ -4,6 +4,7 @@ import UIKit
 struct VouchersView: View {
     @EnvironmentObject var store: StatsStore
     @EnvironmentObject var vs: VoucherStore
+    @EnvironmentObject var ts: TransferStore
     enum Filter: String, CaseIterable { case av = "Da attivare", res = "Da parte", used = "Riscattati", all = "Tutti" }
     @State private var filter: Filter = .av
     @State private var code = ""
@@ -137,6 +138,7 @@ struct VouchersView: View {
                 if let s, s.pointsKnown == true { vs.addPoints(s.pointsRegular + s.pointsExclusive, auto: true) }
             }
             .onAppear {
+                moveIncomeOutOfVouchers()
                 if let s = store.stats, s.pointsKnown == true { vs.addPoints(s.pointsRegular + s.pointsExclusive, auto: true) }
             }
         }
@@ -177,8 +179,36 @@ struct VouchersView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(c.opacity(0.12)))
     }
 
+    /// I buoni MakerWorld hanno codici tipo "PSE40…": il resto sono entrate (donazioni, abbonamenti).
+    private static func isVoucherCode(_ c: String) -> Bool {
+        c.uppercased().hasPrefix("PSE") || !c.contains(" ")
+    }
+    private static func isSubscription(_ c: String) -> Bool {
+        let u = c.uppercased(); return u.contains("ABBONAMENTO") || u.contains("ABBINAMENTO")
+    }
+
+    /// Sposta nei Bonifici le entrate scritte per sbaglio come buoni; quelle degli abbonamenti
+    /// sono già nella sezione Abbonati (con gli euro reali), quindi le tolgo da qui.
+    private func moveIncomeOutOfVouchers() {
+        var moved = 0
+        for v in vs.vouchers where !Self.isVoucherCode(v.code) {
+            if !Self.isSubscription(v.code) {
+                ts.add(Transfer(name: v.code.capitalized, amount: v.amount, note: v.desc, date: v.date, received: true))
+            }
+            vs.delete(v); moved += 1
+        }
+        if moved > 0 { show("Entrate spostate in Bonifici/Abbonati") }
+    }
+
     private func addOne() {
         guard let a = VoucherStore.num(amount) else { show("Inserisci l'importo"); return }
+        let c = code.trimmingCharacters(in: .whitespaces)
+        if !c.isEmpty && !Self.isVoucherCode(c) {   // non è un codice buono: è un'entrata
+            ts.add(Transfer(name: c.capitalized, amount: a, note: desc.trimmingCharacters(in: .whitespaces)))
+            code = ""; amount = ""; desc = ""; reserved = false
+            show("Non è un codice buono: aggiunto ai Bonifici")
+            return
+        }
         if vs.add(code: code, amount: a, desc: desc.trimmingCharacters(in: .whitespaces), reserved: reserved) {
             code = ""; amount = ""; desc = ""; reserved = false
         } else { show("Codice già presente") }
