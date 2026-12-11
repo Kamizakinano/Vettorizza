@@ -39,6 +39,9 @@ struct SubscribersSections: View {
                     .font(.caption2).foregroundStyle(.secondary)
             } header: { Text("Licenza commerciale") }
 
+            if let e = ss.error {
+                Section { Text(e).font(.caption).foregroundStyle(.orange) }
+            }
             Section("Membri") {
                 if ss.loading && ss.members.isEmpty { ProgressView() }
                 ForEach(ss.members) { m in
@@ -120,7 +123,7 @@ struct SubscribersSections: View {
                 }
             }
         }
-        .task { if ss.raw == nil && !ss.loading { await ss.load(handle: store.handle) } }
+        .task { if (ss.raw == nil || ss.error != nil) && !ss.loading { await ss.load(handle: store.handle) } }
         .alert("Euro arrivati su PayPal", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("es. 6,69", text: $input).keyboardType(.decimalPad)
             Button("Salva") {

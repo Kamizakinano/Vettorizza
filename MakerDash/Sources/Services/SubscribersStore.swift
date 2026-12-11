@@ -44,6 +44,7 @@ final class SubscribersStore: ObservableObject {
     @Published var raw: String?
     @Published var loading = false
     @Published var loaded = false
+    @Published var error: String?
     @Published var eurRate: Double = UserDefaults.standard.object(forKey: "usdEur") as? Double ?? 0.92
     /// Euro realmente arrivati su PayPal per ogni pagamento (chiave = numero ordine).
     @Published var realEUR: [String: Double] = {
@@ -84,11 +85,26 @@ final class SubscribersStore: ObservableObject {
             self.handle = handle
             members = []; levels = []; payments = []; dueThisMonth = nil; totalIncome = nil
             receivedIncome = nil; pendingIncome = nil; raw = nil; loaded = false
+            // ultimi dati salvati, così la sezione non resta vuota se MakerWorld non risponde
+            if let t = UserDefaults.standard.string(forKey: "subs.page.\(handle)"),
+               let o = try? JSONSerialization.jsonObject(with: Data(t.utf8)) as? [String: Any] { parse(o) }
         }
         loading = true; defer { loading = false; loaded = true }
         async let rateReq: Void = loadRate()
-        guard let text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle),
-              let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { _ = await rateReq; return }
+        // la vista web dell'account può essere occupata da un altro caricamento: riprovo qualche volta
+        var text: String?
+        for attempt in 0..<4 {
+            text = await MakerWorldFetcher.shared.fetchCommercialPage(handle: handle)
+            if text != nil || handle != self.handle { break }
+            if attempt < 3 { try? await Task.sleep(for: .seconds(3)) }
+        }
+        guard handle == self.handle else { _ = await rateReq; return }
+        guard let text, let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+            error = hasProgram ? "MakerWorld non risponde: mostro gli ultimi dati salvati." : "Non riesco a leggere la pagina della licenza commerciale. Tocca Aggiorna."
+            _ = await rateReq; return
+        }
+        error = nil
+        UserDefaults.standard.set(text, forKey: "subs.page.\(handle)")
         // copia per la diagnosi, senza le traduzioni (enormi e inutili)
         var slim = obj
         slim.removeValue(forKey: "_nextI18Next")

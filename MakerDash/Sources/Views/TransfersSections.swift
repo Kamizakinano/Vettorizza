@@ -8,6 +8,12 @@ struct TransfersSections: View {
     @State private var note = ""
     @State private var date = Date()
     @State private var received = true
+    @State private var msg: String?
+
+    /// "44,04", "44.04 €", "€ 1.200,50" → numero
+    private var parsedAmount: Double? {
+        VoucherStore.num(String(amount.filter { $0.isNumber || $0 == "," || $0 == "." }))
+    }
 
     private func eur(_ v: Double) -> String { v.formatted(.currency(code: "EUR")) }
 
@@ -27,12 +33,14 @@ struct TransfersSections: View {
                 DatePicker("Data", selection: $date, displayedComponents: .date)
                 Toggle("Già ricevuto", isOn: $received)
                 Button("Aggiungi") {
-                    guard let a = VoucherStore.num(amount), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                    ts.add(Transfer(name: name.trimmingCharacters(in: .whitespaces), amount: a,
+                    let n = name.trimmingCharacters(in: .whitespaces)
+                    guard let a = parsedAmount, a > 0 else { msg = "Scrivi l'importo, es. 44,04"; return }
+                    ts.add(Transfer(name: n.isEmpty ? "Bonifico" : n, amount: a,
                                     note: note.trimmingCharacters(in: .whitespaces), date: date, received: received))
+                    msg = "Aggiunto: \(eur(a))"
                     name = ""; amount = ""; note = ""; date = Date(); received = true
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || VoucherStore.num(amount) == nil)
+                }.bold()
+                if let msg { Text(msg).font(.caption).foregroundStyle(msg.hasPrefix("Aggiunto") ? .green : .orange) }
             }
             Section("Bonifici (\(ts.items.count))") {
                 if ts.items.isEmpty { Text("Nessun bonifico").foregroundStyle(.secondary) }
