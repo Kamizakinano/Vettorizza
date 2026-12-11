@@ -6,12 +6,13 @@ struct MakerDashApp: App {
     @StateObject private var store = StatsStore()
     @StateObject private var vouchers = VoucherStore()
     @StateObject private var subs = SubscribersStore()
+    @StateObject private var transfers = TransferStore()
     @Environment(\.scenePhase) private var phase
     static let bgID = "com.personal.makerdash.refresh"
 
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(store).environmentObject(vouchers).environmentObject(subs).preferredColorScheme(.dark)
+            RootView().environmentObject(store).environmentObject(vouchers).environmentObject(subs).environmentObject(transfers).preferredColorScheme(.dark)
         }
         .onChange(of: phase) { _, p in if p == .background { Self.schedule() } }
         .backgroundTask(.appRefresh(Self.bgID)) {

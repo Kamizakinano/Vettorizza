@@ -16,6 +16,7 @@ struct VouchersView: View {
     @State private var toast: String?
     @State private var reserveTarget: Voucher?
     @State private var reserveDesc = ""
+    @State private var section = 0
 
     var filtered: [Voucher] {
         vs.vouchers.filter {
@@ -26,6 +27,10 @@ struct VouchersView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Picker("", selection: $section) { Text("Buoni").tag(0); Text("Abbonati").tag(1); Text("Bonifici").tag(2) }.pickerStyle(.segmented)
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                if section == 1 { SubscribersSections() } else if section == 2 { TransfersSections() } else {
                 Section {
                     HStack(spacing: 8) {
                         pill("Credito", vs.credit, .green)
@@ -112,6 +117,7 @@ struct VouchersView: View {
                     }.buttonStyle(.bordered).font(.caption)
                     if filtered.isEmpty { Text("Nessun buono").foregroundStyle(.secondary) }
                     ForEach(filtered) { v in row(v) }
+                }
                 }
             }
             .navigationTitle("Buoni")

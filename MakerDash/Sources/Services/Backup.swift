@@ -5,7 +5,7 @@ enum Backup {
     /// Chiavi salvate in UserDefaults che fanno parte del backup.
     private static func isOurs(_ k: String) -> Bool {
         ["accountData.v2", "accounts", "handle", "defaultTab", "notificationsOn", "buoni.v1", "pointsPerCard",
-         "hourly.Kamy29", "voucherNotified", "subs.realEur"].contains(k)
+         "hourly.Kamy29", "voucherNotified", "subs.realEur", "bonifici.v1"].contains(k)
     }
 
     static func export() throws -> URL {
