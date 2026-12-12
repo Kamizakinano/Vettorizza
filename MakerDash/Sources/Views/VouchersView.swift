@@ -184,9 +184,13 @@ struct VouchersView: View {
     // MARK: Totale entrate
     /// Credito già attivo (i buoni riscattati finiscono qui) + buoni da attivare + da parte.
     private var buoniTotal: Double { vs.credit + vs.total(.available) + vs.total(.reserved) }
-    private var buoniMaturati: Double { Double(store.vouchersReady.map(\.cards).reduce(0, +) * 40) }
-    private var receivedTotal: Double { buoniTotal + subs.receivedEur + ts.receivedTotal }
-    private var incomingTotal: Double { subs.pendingEur + ts.pendingTotal + buoniMaturati }
+    /// Buoni che si possono già riscattare con i punti (40 € ogni 524 pt).
+    private var buoniMaturati: Double {
+        let ready = store.vouchersReady.map(\.cards).reduce(0, +)
+        return Double(max(ready, vs.cardsReached) * 40)
+    }
+    private var receivedTotal: Double { buoniTotal + buoniMaturati + subs.receivedEur + ts.receivedTotal }
+    private var incomingTotal: Double { subs.pendingEur + ts.pendingTotal }
 
     private var totalCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -198,7 +202,11 @@ struct VouchersView: View {
                 }
             }
             HStack(spacing: 0) {
-                part("Buoni", buoniTotal, buoniMaturati)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Buoni").font(.caption2).foregroundStyle(.secondary)
+                    Text(eur(buoniTotal + buoniMaturati)).font(.subheadline.bold().monospacedDigit())
+                    if buoniMaturati > 0 { Text("di cui \(eur(buoniMaturati)) da riscattare").font(.caption2.monospacedDigit()).foregroundStyle(.yellow) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 part("Abbonati", subs.receivedEur, subs.pendingEur)
                 part("Bonifici", ts.receivedTotal, ts.pendingTotal)
             }
