@@ -5,6 +5,7 @@ struct VouchersView: View {
     @EnvironmentObject var store: StatsStore
     @EnvironmentObject var vs: VoucherStore
     @EnvironmentObject var ts: TransferStore
+    @EnvironmentObject var subs: SubscribersStore
     enum Filter: String, CaseIterable { case av = "Da attivare", res = "Da parte", used = "Riscattati", all = "Tutti" }
     @State private var filter: Filter = .av
     @State private var code = ""
@@ -28,6 +29,7 @@ struct VouchersView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { totalCard }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 Section {
                     Picker("", selection: $section) { Text("Buoni").tag(0); Text("Abbonati").tag(1); Text("Bonifici").tag(2) }.pickerStyle(.segmented)
                 }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
@@ -178,6 +180,43 @@ struct VouchersView: View {
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(c.opacity(0.12)))
     }
+
+    // MARK: Totale entrate
+    private var buoniTotal: Double { vs.vouchers.map(\.amount).reduce(0, +) }
+    private var buoniMaturati: Double { Double(store.vouchersReady.map(\.cards).reduce(0, +) * 40) }
+    private var receivedTotal: Double { buoniTotal + subs.receivedEur + ts.receivedTotal }
+    private var incomingTotal: Double { subs.pendingEur + ts.pendingTotal + buoniMaturati }
+
+    private var totalCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Totale ricevuto").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(eur(receivedTotal)).font(.largeTitle.bold().monospacedDigit()).foregroundStyle(.green)
+                if incomingTotal > 0 {
+                    Text("+ \(eur(incomingTotal)) in arrivo").font(.subheadline.bold().monospacedDigit()).foregroundStyle(.orange)
+                }
+            }
+            HStack(spacing: 0) {
+                part("Buoni", buoniTotal, buoniMaturati)
+                part("Abbonati", subs.receivedEur, subs.pendingEur)
+                part("Bonifici", ts.receivedTotal, ts.pendingTotal)
+            }
+            if incomingTotal > 0 {
+                Text("Totale con quelli in arrivo: \(eur(receivedTotal + incomingTotal))").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.green.opacity(0.10)))
+        .task { if subs.raw == nil && !subs.loading && !store.handle.isEmpty { await subs.load(handle: store.handle) } }
+    }
+    private func part(_ t: String, _ got: Double, _ coming: Double) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(t).font(.caption2).foregroundStyle(.secondary)
+            Text(eur(got)).font(.subheadline.bold().monospacedDigit())
+            if coming > 0 { Text("+\(eur(coming))").font(.caption2.monospacedDigit()).foregroundStyle(.orange) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func eur(_ v: Double) -> String { v.formatted(.currency(code: "EUR")) }
 
     /// I buoni MakerWorld hanno codici tipo "PSE40…": il resto sono entrate (donazioni, abbonamenti).
     private static func isVoucherCode(_ c: String) -> Bool {
