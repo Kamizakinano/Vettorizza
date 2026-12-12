@@ -182,7 +182,8 @@ struct VouchersView: View {
     }
 
     // MARK: Totale entrate
-    private var buoniTotal: Double { vs.vouchers.map(\.amount).reduce(0, +) }
+    /// Credito già attivo (i buoni riscattati finiscono qui) + buoni da attivare + da parte.
+    private var buoniTotal: Double { vs.credit + vs.total(.available) + vs.total(.reserved) }
     private var buoniMaturati: Double { Double(store.vouchersReady.map(\.cards).reduce(0, +) * 40) }
     private var receivedTotal: Double { buoniTotal + subs.receivedEur + ts.receivedTotal }
     private var incomingTotal: Double { subs.pendingEur + ts.pendingTotal + buoniMaturati }
