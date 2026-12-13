@@ -448,10 +448,48 @@ final class StatsStore: ObservableObject {
             pts += y; prints += Double(c.print); n += 1
         }
         guard n >= 4, prints > 0 else { return nil }
-        return PointRates(perDownload: 0, perPrint: pts / prints, fit: 1, days: n)
+        // valore con tendenza (segue meglio i cali/aumenti), stampe di ieri pagate stasera
+        let yesterday = cal.date(byAdding: .day, value: -1, to: todayLabel)!
+        let r = trendRate(before: yesterday) ?? pts / prints
+        return PointRates(perDownload: 0, perPrint: r, fit: 1, days: n)
     }
 
-    struct PointCheck: Identifiable { let day: Date; let prints: Int; let rate: Double; let expected: Double; let byModel: Double?; let received: Double?; var id: Date { day } }
+    /// Valore di una stampa da usare per il giorno `day`, con i dati dei 14 giorni prima:
+    /// media pesata (i giorni recenti contano di più) + tendenza, presa su coppie di giorni
+    /// così gli accrediti finiti dopo la mezzanotte UTC si compensano.
+    func trendRate(before day: Date) -> Double? {
+        let cd = current.creatorDaily ?? [:]
+        let cal = Calendar.current
+        var pts = 0.0, pr = 0.0, wsum = 0.0, wx = 0.0
+        var daily: [(x: Double, prints: Double, pts: Double)] = []
+        for i in 1...14 {
+            guard let d = cal.date(byAdding: .day, value: -i, to: day), let c = cd[Self.dayString(d)], c.print > 0,
+                  let p = cd[Self.dayString(cal.date(byAdding: .day, value: 1, to: d)!)]?.point else { continue }
+            let w = pow(0.85, Double(i - 1))
+            pts += w * p; pr += w * Double(c.print); wsum += w; wx += w * Double(-i)
+            daily.append((Double(-i), Double(c.print), p))
+        }
+        guard daily.count >= 4, pr > 0 else { return nil }
+        let base = pts / pr
+        let center = wx / wsum                       // giorno "medio" della media pesata (negativo)
+        // tendenza: retta sui rapporti di 2 giorni consecutivi
+        daily.sort { $0.x < $1.x }
+        var xs: [Double] = [], ys: [Double] = []
+        for k in 0..<(daily.count - 1) where daily[k + 1].x - daily[k].x == 1 {
+            xs.append(daily[k].x + 0.5); ys.append((daily[k].pts + daily[k + 1].pts) / (daily[k].prints + daily[k + 1].prints))
+        }
+        var slope = 0.0
+        if xs.count >= 5 {
+            let mx = xs.reduce(0, +) / Double(xs.count), my = ys.reduce(0, +) / Double(ys.count)
+            let den = zip(xs, xs).map { ($0 - mx) * ($1 - mx) }.reduce(0, +)
+            if den > 0 { slope = zip(xs, ys).map { ($0 - mx) * ($1 - my) }.reduce(0, +) / den }
+        }
+        // la tendenza si applica per metà (prudenza) e al massimo ±10%
+        let r = base + 0.5 * slope * (0 - center)
+        return min(base * 1.10, max(base * 0.90, r))
+    }
+
+    struct PointCheck: Identifiable { let day: Date; let prints: Int; let rate: Double; let expected: Double; let oldExpected: Double; let byModel: Double?; let received: Double?; var id: Date { day } }
 
     /// Verifica della previsione: per ogni giorno, stampe × valore (media dei 30 giorni precedenti)
     /// contro i punti accreditati il giorno dopo (Creator Center, boost esclusi).
@@ -471,12 +509,13 @@ final class StatsStore: ObservableObject {
         var out: [PointCheck] = []
         for i in 1...days {
             guard let d = cal.date(byAdding: .day, value: -i, to: todayLabel), let c = cd[Self.dayString(d)],
-                  let r = rate(before: d) else { continue }
+                  let old = rate(before: d) else { continue }
+            let r = trendRate(before: d) ?? old
             let next = cal.date(byAdding: .day, value: 1, to: d)!
             var received: Double? = cd[Self.dayString(next)]?.point
             // il giorno di accredito è oggi: i premi arrivano stasera, quindi non lo conto finché il giorno non è chiuso
             if Self.dayString(next) == Self.dayString(todayLabel) { received = nil }
-            out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, byModel: modelForecast(on: d, fallback: r), received: received))
+            out.append(PointCheck(day: d, prints: c.print, rate: r, expected: Double(c.print) * r, oldExpected: Double(c.print) * old, byModel: modelForecast(on: d, fallback: r), received: received))
         }
         return out
     }
