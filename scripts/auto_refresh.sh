@@ -21,7 +21,7 @@ else
     lastwarn=$(cat build/.last_warn 2>/dev/null || echo 0)
     if [ $(( now - lastwarn )) -ge 21600 ]; then
       date +%s > build/.last_warn
-      osascript -e 'display notification "Sblocca l’"'"'"'iPhone vicino al Mac: la firma di MakerDash scade a breve" with title "MakerDash"' 2>/dev/null
+      osascript -e 'display notification "Sblocca l’iPhone vicino al Mac: la firma di MakerDash scade a breve" with title "MakerDash"' 2>/dev/null
     fi
   fi
 fi
