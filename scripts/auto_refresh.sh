@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Rinnovo automatico della firma gratuita (scade dopo 7 giorni).
-# Lanciato ogni ora da launchd: se l'ultima installazione ha più di 5 giorni, reinstalla.
+# Lanciato ogni ora da launchd: se l'ultima installazione ha più di 20 ore, reinstalla (in pratica ogni giorno in cui sei a casa).
 # Funziona quando l'iPhone è sulla stessa Wi-Fi del Mac ed è sbloccato; altrimenti riprova l'ora dopo.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 cd "$(dirname "$0")/.."
@@ -9,7 +9,7 @@ mkdir -p build
 now=$(date +%s)
 last=$(cat build/.last_install 2>/dev/null || echo 0)
 age=$(( (now - last) / 86400 ))
-[ "$age" -lt 5 ] && exit 0
+[ $(( now - last )) -lt 72000 ] && exit 0
 echo "$(date '+%F %T') firma di $age giorni: provo a reinstallare" >> "$log"
 if ./scripts/install_iphone.sh >> "$log" 2>&1; then
   echo "$(date '+%F %T') OK" >> "$log"
@@ -17,7 +17,7 @@ if ./scripts/install_iphone.sh >> "$log" 2>&1; then
 else
   echo "$(date '+%F %T') non riuscito (iPhone bloccato o non sulla Wi-Fi?)" >> "$log"
   # avviso solo se manca poco alla scadenza, al massimo una volta ogni 6 ore
-  if [ "$age" -ge 6 ]; then
+  if [ "$age" -ge 5 ]; then
     lastwarn=$(cat build/.last_warn 2>/dev/null || echo 0)
     if [ $(( now - lastwarn )) -ge 21600 ]; then
       date +%s > build/.last_warn
