@@ -64,18 +64,26 @@ struct PointCheckView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(r.prints)").frame(width: 42, alignment: .trailing)
                         Text("\(Int(r.expected))").foregroundStyle(.mint).frame(width: 40, alignment: .trailing)
-                        Text(r.received.map { "\(Int($0))" } ?? "—").foregroundStyle(.yellow).frame(width: 42, alignment: .trailing)
+                        Text(r.received.map { "\(Int($0))" } ?? (tonight(r) ? "stasera" : "—"))
+                            .foregroundStyle(r.received == nil && tonight(r) ? .orange : .yellow)
+                            .lineLimit(1).minimumScaleFactor(0.6).frame(width: 42, alignment: .trailing)
                         diff(r.received.map { $0 - r.expected }).frame(width: 40, alignment: .trailing)
                         // somma con il giorno prima: compensa gli accrediti finiti dopo mezzanotte
                         diff(pair(rows, i)).frame(width: 42, alignment: .trailing)
                     }.font(.caption.monospacedDigit())
                 }
             } footer: {
-                Text("Prev. = stampe del giorno × valore di una stampa (media pesata degli ultimi 14 giorni + tendenza). Ricev. = punti accreditati la sera dopo, boost esclusi (Creator Center). Diff. = Ricevuti − Previsti. 2 gg = la stessa differenza sommando anche il giorno prima: MakerWorld a volte accredita una parte dei punti dopo la mezzanotte UTC, finendo nel giorno successivo, e così si compensa. \"—\" = non ancora arrivati.")
+                Text("Prev. = stampe del giorno × valore di una stampa (media pesata degli ultimi 14 giorni + tendenza). Ricev. = punti accreditati la sera dopo, boost esclusi (Creator Center). Diff. = Ricevuti − Previsti. 2 gg = la stessa differenza sommando anche il giorno prima: MakerWorld a volte accredita una parte dei punti dopo la mezzanotte UTC, finendo nel giorno successivo, e così si compensa. \"stasera\" = i punti di quelle stampe arrivano stasera (verso le 23:15–23:30). \"—\" = non ancora arrivati.")
             }
         }
         .navigationTitle("Verifica punti")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// I punti delle stampe di questo giorno arrivano stasera (il giorno dopo è oggi).
+    private func tonight(_ r: StatsStore.PointCheck) -> Bool {
+        guard let next = Calendar.current.date(byAdding: .day, value: 1, to: r.day) else { return false }
+        return StatsStore.dayString(next) == StatsStore.dayString(store.todayLabel)
     }
 
     @ViewBuilder private func diff(_ v: Double?) -> some View {
