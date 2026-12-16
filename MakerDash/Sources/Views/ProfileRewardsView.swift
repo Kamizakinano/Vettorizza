@@ -46,12 +46,16 @@ struct ProfileRewardsView: View {
 
             Section("Profili di stampa (\(prof.count))") {
                 if prof.isEmpty && !loading { Text("Nessun premio dei profili nel periodo").foregroundStyle(.secondary) }
-                ForEach(prof) { r in row(r, total: totP, color: .mint) }
+                ForEach(prof) { r in
+                    NavigationLink { RewardHistoryView(title: r.title, subtitle: r.subtitle, key: r.id, profile: true, color: .mint) } label: { row(r, total: totP, color: .mint) }
+                }
             }
 
             Section {
                 DisclosureGroup("Premi dei modelli (\(mods.count))", isExpanded: $showModels) {
-                    ForEach(mods) { r in row(r, total: totM, color: .orange) }
+                    ForEach(mods) { r in
+                        NavigationLink { RewardHistoryView(title: r.title, subtitle: "", key: r.id, profile: false, color: .orange) } label: { row(r, total: totM, color: .orange) }
+                    }
                 }
             } footer: {
                 Text("MakerWorld paga separatamente il modello e ogni profilo di stampa. I punti arrivano la sera del giorno dopo la stampa.")
@@ -91,6 +95,70 @@ struct ProfileRewardsView: View {
     private func box(_ t: String, _ v: Double, _ c: Color) -> some View {
         VStack(spacing: 1) {
             Text(fmt(v)).font(.headline.monospacedDigit()).foregroundStyle(c)
+            Text(t).font(.caption2).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity)
+    }
+}
+
+/// Storico giorno per giorno dei punti di un profilo (o di un modello).
+struct RewardHistoryView: View {
+    @EnvironmentObject var store: StatsStore
+    let title: String
+    let subtitle: String
+    let key: String
+    let profile: Bool
+    let color: Color
+
+    struct Day: Identifiable { let print: Date; let points: Double; var id: Date { print } }
+
+    var body: some View {
+        let src = profile ? store.profileRewards : store.modelRewardsByTitle
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let days = (src[key] ?? [:]).compactMap { k, v -> Day? in f.date(from: k).map { Day(print: $0, points: v) } }
+            .sorted { $0.print > $1.print }
+        let tot = days.map(\.points).reduce(0, +)
+        let maxP = days.map(\.points).max() ?? 1
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                }
+                HStack {
+                    box("Totale", tot)
+                    box("Giorni", Double(days.count))
+                    box("Media/giorno", days.isEmpty ? 0 : tot / Double(days.count))
+                }
+            } footer: { Text("Storico disponibile: circa gli ultimi 30 giorni.") }
+
+            Section {
+                HStack {
+                    Text("Ricevuti il").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("stampe del").frame(width: 90, alignment: .leading)
+                    Text("Punti").frame(width: 60, alignment: .trailing)
+                }.font(.caption2.bold()).foregroundStyle(.secondary)
+                if days.isEmpty { Text("Nessun premio nel periodo").foregroundStyle(.secondary) }
+                ForEach(days) { d in
+                    let credited = Calendar.current.date(byAdding: .day, value: 1, to: d.print) ?? d.print
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(credited.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(d.print.formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                            Text(d.points.formatted(.number.precision(.fractionLength(0...1)))).bold().foregroundStyle(color).frame(width: 60, alignment: .trailing)
+                        }.font(.caption.monospacedDigit())
+                        ProgressView(value: d.points, total: maxP).tint(color)
+                    }
+                }
+            } header: { Text("Giorno per giorno") }
+        }
+        .navigationTitle(profile ? "Profilo" : "Modello")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func box(_ t: String, _ v: Double) -> some View {
+        VStack(spacing: 1) {
+            Text(v.formatted(.number.precision(.fractionLength(0...1)))).font(.headline.monospacedDigit()).foregroundStyle(color)
             Text(t).font(.caption2).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity)
     }
