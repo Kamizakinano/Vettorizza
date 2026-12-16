@@ -7,7 +7,6 @@ struct ProfileRewardsView: View {
     @State private var days = 7
     @State private var showModels = false
     @State private var loading = false
-    @State private var probing = false
     @State private var probeDone = false
 
     struct Row: Identifiable { let id: String; let title: String; let subtitle: String; let points: Double; let activeDays: Int; let yesterday: Double }
@@ -55,14 +54,14 @@ struct ProfileRewardsView: View {
             }
 
             Section {
-                Button {
-                    Task { await probe() }
-                } label: {
-                    if probing { HStack { ProgressView(); Text("Raccolgo i dati (circa 30 secondi)…") } }
-                    else { Label(probeDone ? "Copiato! Incollalo nella chat con Claude" : "Stampe per profilo: copia dati per Claude", systemImage: probeDone ? "checkmark" : "doc.on.doc") }
-                }.disabled(probing).font(.caption)
+                if store.profilePrintsLoading { HStack { ProgressView(); Text("Leggo le stampe di ogni profilo…").font(.caption).foregroundStyle(.secondary) } }
+                if let p = store.profileProbe {
+                    Button { UIPasteboard.general.string = p; probeDone = true } label: {
+                        Label(probeDone ? "Copiato!" : "Copia dati stampe per Claude", systemImage: probeDone ? "checkmark" : "doc.on.doc")
+                    }.font(.caption)
+                }
             } footer: {
-                Text("Serve a capire come MakerWorld fornisce le stampe di ogni profilo, per aggiungerle allo storico giorno per giorno.")
+                Text("Tocca un profilo per vedere giorno per giorno stampe e punti.")
             }
 
             Section {
@@ -78,24 +77,13 @@ struct ProfileRewardsView: View {
         .navigationTitle("Punti per profilo")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload(force: true) }
-        .task { if store.profileRewards.isEmpty { await reload(force: false) } }
-    }
-
-    private func probe() async {
-        probing = true; defer { probing = false }
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = cal.timeZone
-        let d = f.string(from: cal.date(byAdding: .day, value: -2, to: Date())!)
-        let tabs = ["Dati del profilo di stampa", "Print Profile Data"]
-        var parts: [String] = []
-        for path in ["/it/my/data-overview/model?endDate=\(d)&startDate=\(d)", "/it/my/data-overview/print-profile?endDate=\(d)&startDate=\(d)"] {
-            if let r = await MakerWorldFetcher.shared.captureAPIs(handle: store.handle, path: path, tabs: tabs) { parts.append(r) }
+        .task {
+            if store.profileRewards.isEmpty { await reload(force: false) }
+            await store.loadProfilePrints()
         }
-        UIPasteboard.general.string = "[" + parts.joined(separator: ",") + "]"
-        probeDone = true
     }
 
-        private func reload(force: Bool) async {
+    private func reload(force: Bool) async {
         loading = true; defer { loading = false }
         await store.reloadRewards(force: force)
     }
@@ -164,8 +152,9 @@ struct RewardHistoryView: View {
             Section {
                 HStack {
                     Text("Ricevuti il").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("stampe del").frame(width: 90, alignment: .leading)
-                    Text("Punti").frame(width: 60, alignment: .trailing)
+                    Text("stampe del").frame(width: 70, alignment: .leading)
+                    Text("Stampe").frame(width: 48, alignment: .trailing)
+                    Text("Punti").frame(width: 48, alignment: .trailing)
                 }.font(.caption2.bold()).foregroundStyle(.secondary)
                 if days.isEmpty { Text("Nessun premio nel periodo").foregroundStyle(.secondary) }
                 ForEach(days) { d in
@@ -174,15 +163,20 @@ struct RewardHistoryView: View {
                         HStack {
                             Text(credited.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(d.print.formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
-                            Text(d.points.formatted(.number.precision(.fractionLength(0...1)))).bold().foregroundStyle(color).frame(width: 60, alignment: .trailing)
+                            Text(d.print.formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+                            Text(profile ? (store.prints(profile: title, day: Self.fmt.string(from: d.print)).map { "\($0)" } ?? "—") : "—")
+                                .frame(width: 48, alignment: .trailing)
+                            Text(d.points.formatted(.number.precision(.fractionLength(0...1)))).bold().foregroundStyle(color).frame(width: 48, alignment: .trailing)
                         }.font(.caption.monospacedDigit())
                         ProgressView(value: d.points, total: maxP).tint(color)
                     }
                 }
-            } header: { Text("Giorno per giorno") }
+            } header: { Text("Giorno per giorno") } footer: {
+                Text(profile ? "Stampe = stampe di questo profilo in quel giorno (Creator Center). \"—\" = dato non ancora letto." : "Le stampe giorno per giorno sono disponibili per i profili.")
+            }
         }
         .navigationTitle(profile ? "Profilo" : "Modello")
+        .task { if profile { await store.loadProfilePrints() } }
         .navigationBarTitleDisplayMode(.inline)
     }
 

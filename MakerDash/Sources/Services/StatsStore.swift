@@ -244,6 +244,52 @@ final class StatsStore: ObservableObject {
     private static func norm(_ t: String) -> String { t.lowercased().trimmingCharacters(in: .whitespaces) }
 
     /// Scarica i premi di modelli e profili degli ultimi ~35 giorni dallo storico punti (al massimo ogni 3 ore).
+    /// Stampe di ogni profilo per giorno: giorno (UTC) -> titolo profilo normalizzato -> stampe.
+    @Published var profilePrints: [String: [String: Int]] = [:]
+    @Published var profilePrintsLoading = false
+    /// Ultima risposta grezza (chiavi + primo elemento), per la diagnosi.
+    @Published var profileProbe: String?
+    private var profilePrintsHandle = ""
+
+    /// Carica le stampe per profilo degli ultimi `days` giorni (i giorni già chiusi restano in memoria).
+    func loadProfilePrints(days: Int = 32) async {
+        let h = handle
+        guard !h.isEmpty, !profilePrintsLoading else { return }
+        let key = "profilePrints.\(h)"
+        if profilePrintsHandle != h {
+            profilePrintsHandle = h
+            profilePrints = (UserDefaults.standard.data(forKey: key)).flatMap { try? JSONDecoder().decode([String: [String: Int]].self, from: $0) } ?? [:]
+        }
+        profilePrintsLoading = true; defer { profilePrintsLoading = false }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = cal.timeZone
+        let today = cal.startOfDay(for: Date())
+        for i in 0...days {
+            guard let d = cal.date(byAdding: .day, value: -i, to: today) else { continue }
+            let ds = f.string(from: d)
+            if i > 2, profilePrints[ds] != nil { continue }   // giorni chiusi già scaricati
+            guard let text = await MakerWorldFetcher.shared.fetchProfileStats(handle: h, day: ds),
+                  let j = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
+            if profileProbe == nil, let d2 = try? JSONSerialization.data(withJSONObject: ["day": ds, "keys": j["keys"] ?? [], "sample": j["sample"] ?? NSNull()], options: [.prettyPrinted, .sortedKeys]) {
+                profileProbe = String(decoding: d2, as: UTF8.self)
+            }
+            var m: [String: Int] = [:]
+            for it in j["items"] as? [[String: Any]] ?? [] {
+                guard let t = it["t"] as? String, !t.isEmpty else { continue }
+                m[Self.norm(t), default: 0] += (it["p"] as? Int) ?? 0
+            }
+            guard h == handle else { return }
+            profilePrints[ds] = m
+        }
+        if let d = try? JSONEncoder().encode(profilePrints) { UserDefaults.standard.set(d, forKey: key) }
+    }
+
+    /// Stampe di un profilo in un giorno (nil se non note).
+    func prints(profile title: String, day: String) -> Int? {
+        guard let m = profilePrints[day] else { return nil }
+        return m[Self.norm(title)] ?? 0
+    }
+
     /// Ricarica i premi per modello/profilo (per la pagina "Punti per profilo").
     func reloadRewards(force: Bool = false) async {
         if force { modelRewardsLoaded = nil }

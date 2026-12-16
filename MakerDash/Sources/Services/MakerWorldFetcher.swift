@@ -139,6 +139,31 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
         return text.replacingOccurrences(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", with: "[email]", options: .regularExpression)
     }
 
+    /// Stampe e download di ogni profilo di stampa in un giorno (UTC, "yyyy-MM-dd"), dal Creator Center.
+    /// Restituisce JSON {keys, sample, items:[{t,d,p,dl}]}.
+    func fetchProfileStats(handle: String, day: String) async -> String? {
+        let h = handle.hasPrefix("@") ? String(handle.dropFirst()) : handle
+        let v = webView(for: h)
+        let js = """
+        const r = await fetch(`/it/my/data-overview/printProfile?startDate=${d}&endDate=${d}`, {credentials:'include', cache:'no-store'});
+        if (!r.ok) return '';
+        const html = await r.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const el = doc.getElementById('__NEXT_DATA__'); if (!el) return '';
+        const pp = JSON.parse(el.textContent)?.props?.pageProps || {};
+        const list = pp.statisticalList || pp.instanceList || pp.list || [];
+        const items = list.map(x => ({
+          t: x.instanceTitle || x.profileTitle || x.instanceName || x.title || x.name || '',
+          d: x.designTitle || (x.designInfo && x.designInfo.title) || (x.design && x.design.title) || '',
+          p: (x.print || x.printCount || 0) | 0, dl: (x.download || x.downloadCount || 0) | 0 }));
+        const sample = list[0] ? Object.fromEntries(Object.entries(list[0]).filter(([k, v]) => typeof v !== 'object' || v === null)) : null;
+        return JSON.stringify({keys: Object.keys(pp).filter(k => k !== '_nextI18Next'), sample, items});
+        """
+        guard let res = try? await v.callAsyncJavaScript(js, arguments: ["d": day], contentWorld: .page),
+              let text = res as? String, !text.isEmpty else { return nil }
+        return text
+    }
+
     /// Diagnosi: apre una pagina del Creator Center in una vista invisibile, tocca le schede indicate
     /// e restituisce le API chiamate dalla pagina (risposte accorciate) + le chiavi della pagina.
     func captureAPIs(handle: String, path: String, tabs: [String]) async -> String? {
