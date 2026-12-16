@@ -267,10 +267,15 @@ final class StatsStore: ObservableObject {
         for i in 0...days {
             guard let d = cal.date(byAdding: .day, value: -i, to: today) else { continue }
             let ds = f.string(from: d)
-            if i > 2, profilePrints[ds] != nil { continue }   // giorni chiusi già scaricati
+            if i > 2, let m = profilePrints[ds], !m.isEmpty { continue }   // giorni chiusi già scaricati
             guard let text = await MakerWorldFetcher.shared.fetchProfileStats(handle: h, day: ds),
                   let j = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
-            if profileProbe == nil, let d2 = try? JSONSerialization.data(withJSONObject: ["day": ds, "keys": j["keys"] ?? [], "sample": j["sample"] ?? NSNull()], options: [.prettyPrinted, .sortedKeys]) {
+            // per la diagnosi tengo il primo giorno che ha davvero dei profili nell'elenco
+            let hasSample = !(j["sample"] is NSNull) && j["sample"] != nil
+            if profileProbe == nil || (hasSample && !(profileProbe?.contains("\"sample\" : {") ?? false)),
+               let d2 = try? JSONSerialization.data(withJSONObject: ["day": ds, "count": (j["items"] as? [Any])?.count ?? 0, "keys": j["keys"] ?? [],
+                                                                     "sample": j["sample"] ?? NSNull(), "items": Array(((j["items"] as? [Any]) ?? []).prefix(5))],
+                                                     options: [.prettyPrinted, .sortedKeys]) {
                 profileProbe = String(decoding: d2, as: UTF8.self)
             }
             var m: [String: Int] = [:]
