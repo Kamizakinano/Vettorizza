@@ -141,11 +141,11 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
 
     /// Stampe e download di ogni profilo di stampa in un giorno (UTC, "yyyy-MM-dd"), dal Creator Center.
     /// Restituisce JSON {keys, sample, items:[{t,d,p,dl}]}.
-    func fetchProfileStats(handle: String, day: String) async -> String? {
+    func fetchProfileStats(handle: String, day: String, page: String = "printProfile") async -> String? {
         let h = handle.hasPrefix("@") ? String(handle.dropFirst()) : handle
         let v = webView(for: h)
         let js = """
-        const r = await fetch(`/it/my/data-overview/printProfile?startDate=${d}&endDate=${d}`, {credentials:'include', cache:'no-store'});
+        const r = await fetch(`/it/my/data-overview/${pg}?startDate=${d}&endDate=${d}`, {credentials:'include', cache:'no-store'});
         if (!r.ok) return '';
         const html = await r.text();
         const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -155,11 +155,12 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
         const items = list.map(x => ({
           t: x.instanceTitle || x.profileTitle || x.instanceName || x.title || x.name || '',
           d: x.designTitle || (x.designInfo && x.designInfo.title) || (x.design && x.design.title) || '',
+          tt: x.titleTranslated || '',
           p: (x.print || x.printCount || 0) | 0, dl: (x.download || x.downloadCount || 0) | 0 }));
         const sample = list[0] ? Object.fromEntries(Object.entries(list[0]).filter(([k, v]) => typeof v !== 'object' || v === null)) : null;
         return JSON.stringify({keys: Object.keys(pp).filter(k => k !== '_nextI18Next'), sample, items});
         """
-        guard let res = try? await v.callAsyncJavaScript(js, arguments: ["d": day], contentWorld: .page),
+        guard let res = try? await v.callAsyncJavaScript(js, arguments: ["d": day, "pg": page], contentWorld: .page),
               let text = res as? String, !text.isEmpty else { return nil }
         return text
     }

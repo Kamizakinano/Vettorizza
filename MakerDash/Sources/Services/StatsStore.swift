@@ -247,6 +247,8 @@ final class StatsStore: ObservableObject {
     /// Stampe di ogni profilo per giorno: giorno (UTC) -> titolo profilo normalizzato -> stampe.
     @Published var profilePrints: [String: [String: Int]] = [:]
     @Published var profilePrintsLoading = false
+    /// Stampe di ogni modello per giorno: giorno (UTC) -> titolo modello normalizzato -> stampe.
+    @Published var modelPrints: [String: [String: Int]] = [:]
     /// Ultima risposta grezza (chiavi + primo elemento), per la diagnosi.
     @Published var profileProbe: String?
     private var profilePrintsHandle = ""
@@ -259,6 +261,7 @@ final class StatsStore: ObservableObject {
         if profilePrintsHandle != h {
             profilePrintsHandle = h
             profilePrints = (UserDefaults.standard.data(forKey: key)).flatMap { try? JSONDecoder().decode([String: [String: Int]].self, from: $0) } ?? [:]
+            modelPrints = (UserDefaults.standard.data(forKey: "modelPrints.\(h)")).flatMap { try? JSONDecoder().decode([String: [String: Int]].self, from: $0) } ?? [:]
         }
         profilePrintsLoading = true; defer { profilePrintsLoading = false }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
@@ -285,8 +288,27 @@ final class StatsStore: ObservableObject {
             }
             guard h == handle else { return }
             profilePrints[ds] = m
+            // stesse cose per i modelli (pagina "model" del Creator Center)
+            if i <= 2 || (modelPrints[ds]?.isEmpty ?? true),
+               let mt = await MakerWorldFetcher.shared.fetchProfileStats(handle: h, day: ds, page: "model"),
+               let mj = try? JSONSerialization.jsonObject(with: Data(mt.utf8)) as? [String: Any] {
+                var mm: [String: Int] = [:]
+                for it in mj["items"] as? [[String: Any]] ?? [] {
+                    let p = (it["p"] as? Int) ?? 0
+                    for t in [it["t"] as? String, it["tt"] as? String].compactMap({ $0 }) where !t.isEmpty { mm[Self.norm(t), default: 0] += p }
+                }
+                guard h == handle else { return }
+                modelPrints[ds] = mm
+            }
         }
         if let d = try? JSONEncoder().encode(profilePrints) { UserDefaults.standard.set(d, forKey: key) }
+        if let d = try? JSONEncoder().encode(modelPrints) { UserDefaults.standard.set(d, forKey: "modelPrints.\(h)") }
+    }
+
+    /// Stampe di un modello in un giorno (nil se non note).
+    func prints(model title: String, day: String) -> Int? {
+        guard let m = modelPrints[day] else { return nil }
+        return m[Self.norm(title)] ?? 0
     }
 
     /// Stampe di un profilo in un giorno (nil se non note).

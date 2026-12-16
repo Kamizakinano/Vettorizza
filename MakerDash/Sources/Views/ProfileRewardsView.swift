@@ -164,7 +164,8 @@ struct RewardHistoryView: View {
                             Text(credited.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(d.print.formatted(.dateTime.day().month(.abbreviated))).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
-                            Text(profile ? (store.prints(profile: title, day: Self.fmt.string(from: d.print)).map { "\($0)" } ?? "—") : "—")
+                            Text((profile ? store.prints(profile: title, day: Self.fmt.string(from: d.print))
+                                          : store.prints(model: title, day: Self.fmt.string(from: d.print))).map { "\($0)" } ?? "—")
                                 .frame(width: 48, alignment: .trailing)
                             Text(d.points.formatted(.number.precision(.fractionLength(0...1)))).bold().foregroundStyle(color).frame(width: 48, alignment: .trailing)
                         }.font(.caption.monospacedDigit())
@@ -172,11 +173,11 @@ struct RewardHistoryView: View {
                     }
                 }
             } header: { Text("Giorno per giorno") } footer: {
-                Text(profile ? "Stampe = stampe di questo profilo in quel giorno (Creator Center). \"—\" = dato non ancora letto." : "Le stampe giorno per giorno sono disponibili per i profili.")
+                Text("Stampe = stampe \(profile ? "di questo profilo" : "di questo modello") in quel giorno (Creator Center). \"—\" = dato non ancora letto.")
             }
         }
         .navigationTitle(profile ? "Profilo" : "Modello")
-        .task { if profile { await store.loadProfilePrints() } }
+        .task { await store.loadProfilePrints() }
         .navigationBarTitleDisplayMode(.inline)
     }
 
