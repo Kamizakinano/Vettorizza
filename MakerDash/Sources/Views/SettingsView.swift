@@ -71,6 +71,7 @@ struct SettingsView: View {
                 }
                 Section("Strumenti") {
                     NavigationLink { PointCheckView() } label: { Label("Verifica punti (previsti vs ricevuti)", systemImage: "checklist") }
+                    NavigationLink { ProfileRewardsView() } label: { Label("Punti per profilo di stampa", systemImage: "list.number") }
                 }
                 Section("Widget") {
                     if WidgetData.fileURL != nil {

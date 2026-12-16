@@ -235,17 +235,28 @@ final class StatsStore: ObservableObject {
     // MARK: Valore per modello
     /// Premi per modello: titolo (minuscolo) -> giorno in cui la stampa è stata fatta -> punti.
     @Published var modelRewards: [String: [String: Double]] = [:]
+    /// Premi dei profili di stampa: chiave "profilo\u{1F}modello" -> giorno della stampa -> punti.
+    @Published var profileRewards: [String: [String: Double]] = [:]
+    /// Premi dei modelli per nome originale (non normalizzato) -> giorno della stampa -> punti.
+    @Published var modelRewardsByTitle: [String: [String: Double]] = [:]
     private var modelRewardsLoaded: Date?
 
     private static func norm(_ t: String) -> String { t.lowercased().trimmingCharacters(in: .whitespaces) }
 
     /// Scarica i premi di modelli e profili degli ultimi ~35 giorni dallo storico punti (al massimo ogni 3 ore).
+    /// Ricarica i premi per modello/profilo (per la pagina "Punti per profilo").
+    func reloadRewards(force: Bool = false) async {
+        if force { modelRewardsLoaded = nil }
+        await loadModelRewards(handle, enabled: stats?.pointsKnown == true || force)
+    }
+
     func loadModelRewards(_ h: String, enabled: Bool) async {
         guard enabled else { return }
         if let t = modelRewardsLoaded, Date().timeIntervalSince(t) < 3 * 3600, !modelRewards.isEmpty { return }
         let cal = Calendar.current
         let limit = cal.date(byAdding: .day, value: -35, to: Date())!
         var out: [String: [String: Double]] = [:]
+        var prof: [String: [String: Double]] = [:], mods: [String: [String: Double]] = [:]
         var off = 0
         while off < 3000 {
             guard let page = await MakerWorldFetcher.shared.fetchPointBills(handle: h, offset: off, limit: 50) else { return }
@@ -258,12 +269,21 @@ final class StatsStore: ObservableObject {
                 let day = Self.dayString(cal.date(byAdding: .day, value: -1, to: d)!)
                 let name = b.title == "Premio profilo" ? (b.detail.components(separatedBy: " · ").last ?? b.detail) : b.detail
                 out[Self.norm(name), default: [:]][day, default: 0] += b.change
+                if b.title == "Premio profilo" {
+                    let parts = b.detail.components(separatedBy: " · ")
+                    let key = (parts.first ?? b.detail) + "\u{1F}" + (parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : "")
+                    prof[key, default: [:]][day, default: 0] += b.change
+                } else {
+                    mods[b.detail, default: [:]][day, default: 0] += b.change
+                }
             }
             off += page.hits.count
             if older || page.hits.isEmpty || off >= page.total { break }
         }
         guard h == handle else { return }
         modelRewards = out
+        profileRewards = prof
+        modelRewardsByTitle = mods
         modelRewardsLoaded = Date()
     }
 
