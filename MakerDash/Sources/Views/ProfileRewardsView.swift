@@ -46,29 +46,39 @@ struct ProfileRewardsView: View {
                 Text(days == 1 ? "Punti delle stampe di 2 giorni fa (accreditati ieri sera)." : "Punti delle stampe degli ultimi \(days) giorni già pagati, boost esclusi.")
             }
 
-            Section("Profili di stampa (\(prof.count))") {
-                if prof.isEmpty && !loading { Text("Nessun premio dei profili nel periodo").foregroundStyle(.secondary) }
-                ForEach(prof) { r in
-                    NavigationLink { RewardHistoryView(title: r.title, subtitle: r.subtitle, key: r.id, profile: true, color: .mint) } label: { row(r, total: totP, color: .mint) }
+            Section {
+                Picker("Mostra", selection: $showModels) {
+                    Text("Profili (\(prof.count))").tag(false)
+                    Text("Modelli (\(mods.count))").tag(true)
+                }.pickerStyle(.segmented)
+                if store.profilePrintsLoading { HStack { ProgressView(); Text("Leggo le stampe di ogni giorno…").font(.caption).foregroundStyle(.secondary) } }
+            }
+
+            if showModels {
+                Section {
+                    if mods.isEmpty && !loading { Text("Nessun premio dei modelli nel periodo").foregroundStyle(.secondary) }
+                    ForEach(mods) { r in
+                        NavigationLink { RewardHistoryView(title: r.title, subtitle: "", key: r.id, profile: false, color: .orange) } label: { row(r, total: totM, color: .orange) }
+                    }
+                } header: { Text("Modelli") } footer: {
+                    Text("Tocca un modello per vedere giorno per giorno stampe e punti.")
+                }
+            } else {
+                Section {
+                    if prof.isEmpty && !loading { Text("Nessun premio dei profili nel periodo").foregroundStyle(.secondary) }
+                    ForEach(prof) { r in
+                        NavigationLink { RewardHistoryView(title: r.title, subtitle: r.subtitle, key: r.id, profile: true, color: .mint) } label: { row(r, total: totP, color: .mint) }
+                    }
+                } header: { Text("Profili di stampa") } footer: {
+                    Text("Tocca un profilo per vedere giorno per giorno stampe e punti.")
                 }
             }
 
             Section {
-                if store.profilePrintsLoading { HStack { ProgressView(); Text("Leggo le stampe di ogni profilo…").font(.caption).foregroundStyle(.secondary) } }
                 if let p = store.profileProbe {
                     Button { UIPasteboard.general.string = p; probeDone = true } label: {
                         Label(probeDone ? "Copiato!" : "Copia dati stampe per Claude", systemImage: probeDone ? "checkmark" : "doc.on.doc")
                     }.font(.caption)
-                }
-            } footer: {
-                Text("Tocca un profilo per vedere giorno per giorno stampe e punti.")
-            }
-
-            Section {
-                DisclosureGroup("Premi dei modelli (\(mods.count))", isExpanded: $showModels) {
-                    ForEach(mods) { r in
-                        NavigationLink { RewardHistoryView(title: r.title, subtitle: "", key: r.id, profile: false, color: .orange) } label: { row(r, total: totM, color: .orange) }
-                    }
                 }
             } footer: {
                 Text("MakerWorld paga separatamente il modello e ogni profilo di stampa. I punti arrivano la sera del giorno dopo la stampa.")
