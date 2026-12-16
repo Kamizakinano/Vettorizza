@@ -110,11 +110,13 @@ struct RewardHistoryView: View {
     let color: Color
 
     struct Day: Identifiable { let print: Date; let points: Double; var id: Date { print } }
+    private static let fmt: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
+    }()
 
     var body: some View {
         let src = profile ? store.profileRewards : store.modelRewardsByTitle
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        let days = (src[key] ?? [:]).compactMap { k, v -> Day? in f.date(from: k).map { Day(print: $0, points: v) } }
+        let days = (src[key] ?? [:]).compactMap { k, v -> Day? in Self.fmt.date(from: k).map { Day(print: $0, points: v) } }
             .sorted { $0.print > $1.print }
         let tot = days.map(\.points).reduce(0, +)
         let maxP = days.map(\.points).max() ?? 1
