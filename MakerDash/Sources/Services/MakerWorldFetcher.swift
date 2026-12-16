@@ -139,6 +139,54 @@ final class MakerWorldFetcher: NSObject, WKNavigationDelegate {
         return text.replacingOccurrences(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", with: "[email]", options: .regularExpression)
     }
 
+    /// Diagnosi: apre una pagina del Creator Center in una vista invisibile, tocca le schede indicate
+    /// e restituisce le API chiamate dalla pagina (risposte accorciate) + le chiavi della pagina.
+    func captureAPIs(handle: String, path: String, tabs: [String]) async -> String? {
+        let h = handle.hasPrefix("@") ? String(handle.dropFirst()) : handle
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeID(for: h))
+        let hook = """
+        (function(){
+          window.__md = [];
+          const keep = (u, t) => { try { if (u && u.includes('/api/') && t) window.__md.push({u: u, b: t.slice(0, 30000)}); } catch(e){} };
+          const of = window.fetch;
+          window.fetch = async function(){ const r = await of.apply(this, arguments);
+            try { const u = (arguments[0] && arguments[0].url) || String(arguments[0]); r.clone().text().then(t => keep(u, t)); } catch(e){}
+            return r; };
+          const oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function(m, u){ this.__u = u; return oo.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function(){ this.addEventListener('load', () => keep(String(this.__u), this.responseText)); return os.apply(this, arguments); };
+        })();
+        """
+        cfg.userContentController.addUserScript(WKUserScript(source: hook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        let v = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 900), configuration: cfg)
+        v.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        guard let url = URL(string: "https://makerworld.com" + path) else { return nil }
+        v.load(URLRequest(url: url))
+        try? await Task.sleep(for: .seconds(8))
+        let click = """
+        const els = Array.from(document.querySelectorAll('div,span,button,a,li'));
+        const el = els.find(e => e.children.length === 0 && (e.innerText || '').trim() === t);
+        if (el) { el.click(); return 'ok'; } return 'no';
+        """
+        var clicked: [String] = []
+        for tab in tabs {
+            let r = try? await v.callAsyncJavaScript(click, arguments: ["t": tab], contentWorld: .page)
+            if (r as? String) == "ok" { clicked.append(tab) }
+            try? await Task.sleep(for: .seconds(4))
+        }
+        let js = """
+        let keys = [];
+        try { const el = document.getElementById('__NEXT_DATA__'); const pp = JSON.parse(el.textContent).props.pageProps;
+              keys = Object.keys(pp).filter(k => k !== '_nextI18Next'); 
+              window.__md.push({u: 'pageProps', b: JSON.stringify(Object.fromEntries(keys.map(k => [k, pp[k]]))).slice(0, 30000)}); } catch(e) {}
+        return JSON.stringify({url: location.href, clicked: c, calls: window.__md || []});
+        """
+        let res = try? await v.callAsyncJavaScript(js, arguments: ["c": clicked], contentWorld: .page)
+        guard let text = res as? String else { return nil }
+        return text.replacingOccurrences(of: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", with: "[email]", options: .regularExpression)
+    }
+
     /// Storico giornaliero del Creator Center (giorni in UTC). Chiede blocchi da 20 giorni,
     /// perché su intervalli lunghi il Creator Center raggruppa più giorni in una voce.
     func fetchCreatorHistory(handle: String, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> [String: CreatorDay]? {
