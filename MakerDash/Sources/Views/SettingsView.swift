@@ -14,12 +14,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Account MakerWorld") {
+                Section {
                     ForEach(store.accounts, id: \.self) { a in
+                        let linked = store.data[a]?.snapshot?.latest.pointsKnown == true
                         HStack {
-                            Text(a)
+                            Image(systemName: a == store.handle ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(a == store.handle ? .green : .secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(a)
+                                Text(linked ? "Login collegato" : "Login non collegato")
+                                    .font(.caption2).foregroundStyle(linked ? .green : .secondary)
+                            }
                             Spacer()
-                            if a == store.handle { Image(systemName: "checkmark").foregroundStyle(.green) }
+                            Menu {
+                                Button("Usa questo account") { store.handle = a; Task { await store.refresh() } }
+                                Button(linked ? "Rifai il login" : "Accedi") { loginFor = a }
+                                if linked { Button("Esci", role: .destructive) { Task { await MakerWorldFetcher.shared.logout(handle: a) } } }
+                            } label: { Image(systemName: "ellipsis.circle") }
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { store.handle = a; Task { await store.refresh() } }
@@ -31,22 +42,8 @@ struct SettingsView: View {
                         Button("Aggiungi") { store.addAccount(newHandle); newHandle = ""; Task { await store.refresh() } }
                             .disabled(newHandle.isEmpty)
                     }
-                }
-                Section {
-                    ForEach(store.accounts, id: \.self) { a in
-                        HStack {
-                            Text(a)
-                            Spacer()
-                            Text(store.data[a]?.snapshot?.latest.pointsKnown == true ? "Collegato" : "Non collegato")
-                                .font(.caption).foregroundStyle(store.data[a]?.snapshot?.latest.pointsKnown == true ? .green : .secondary)
-                            Menu {
-                                Button("Accedi") { loginFor = a }
-                                Button("Esci", role: .destructive) { Task { await MakerWorldFetcher.shared.logout(handle: a) } }
-                            } label: { Image(systemName: "ellipsis.circle") }
-                        }
-                    }
-                } header: { Text("Login per i punti") } footer: {
-                    Text("Ogni account ha il suo login separato. Accedi con l'account corrispondente al nickname.")
+                } header: { Text("Account MakerWorld") } footer: {
+                    Text("Tocca un account per usarlo. Da ⋯ fai il login (serve per i punti): ogni account ha il suo login separato.")
                 }
                 Section("Preferenze") {
                     Picker("Tab all'avvio", selection: $store.defaultTab) {
