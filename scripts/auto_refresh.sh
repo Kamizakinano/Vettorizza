@@ -7,6 +7,11 @@ cd "$(dirname "$0")/.."
 log="build/auto_refresh.log"
 mkdir -p build
 now=$(date +%s)
+# copia sul Mac: si rinnova da sola, non serve l'iPhone
+lastmac=$(cat build/.last_mac_install 2>/dev/null || echo 0)
+if [ -d "$HOME/Applications/MakerDash.app" ] && [ $(( now - lastmac )) -ge 72000 ]; then
+  if ./scripts/install_mac.sh >> "$log" 2>&1; then echo "$(date '+%F %T') Mac OK" >> "$log"; else echo "$(date '+%F %T') Mac non riuscito" >> "$log"; fi
+fi
 last=$(cat build/.last_install 2>/dev/null || echo 0)
 age=$(( (now - last) / 86400 ))
 [ $(( now - last )) -lt 72000 ] && exit 0

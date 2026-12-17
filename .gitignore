@@ -2,3 +2,5 @@ build/
 Payload/
 out/
 *.xcodeproj/
+build-mac/
+build-mac.log
