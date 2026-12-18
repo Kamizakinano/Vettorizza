@@ -28,10 +28,15 @@ def collect(uid):
 
 if __name__ == "__main__":
     name, uid, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    s = collect(uid)
+    daily = len(sys.argv) > 4 and sys.argv[4] == "daily"
     data = {"handle": name, "samples": []}
     if os.path.exists(out):
         data = json.load(open(out))
+    # modalità giornaliera (amici): un solo campione per giorno UTC, il primo dopo la mezzanotte
+    if daily and data["samples"] and time.strftime("%Y-%m-%d", time.gmtime(data["samples"][-1]["t"])) == time.strftime("%Y-%m-%d", time.gmtime()):
+        print("già raccolto oggi"); sys.exit(0)
+    s = collect(uid)
+    if daily: s.pop("m", None)
     data["samples"] = [x for x in data["samples"] if x["t"] > s["t"] - 60 * 86400][-12000:] + [s]
     # i dettagli per modello servono solo per oggi/ieri: li tengo 3 giorni
     for x in data["samples"]:

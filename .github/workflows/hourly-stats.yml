@@ -35,6 +35,10 @@ jobs:
           end=$(( $(date +%s) + 340*60 ))
           while [ $(date +%s) -lt $end ]; do
             python3 scripts/collect_hourly.py Kamy29 1204206395 data/hourly/Kamy29.json || true
+            # amici: solo un campione al giorno (a mezzanotte UTC), per il riepilogo di ieri
+            python3 scripts/collect_hourly.py berto_3d 397515412 data/hourly/berto_3d.json daily || true
+            python3 scripts/collect_hourly.py Xeyos 1446026291 data/hourly/Xeyos.json daily || true
+            python3 scripts/collect_hourly.py BoostLab3D 3260431595 data/hourly/BoostLab3D.json daily || true
             (cd data && git add -A && git commit -qm "Dati $(date -u +%FT%TZ)" && (git push -q origin stats-data || (git pull -q --rebase origin stats-data && git push -q origin stats-data))) || true
             sleep 600
           done
