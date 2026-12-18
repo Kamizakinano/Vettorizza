@@ -166,7 +166,7 @@ final class StatsStore: ObservableObject {
     var dayStart: Date { Self.utc.startOfDay(for: Date()) }
 
     /// Orario italiano a cui inizia il giorno MakerWorld (01:00 o 02:00 con l'ora legale).
-    var ccDayDescription: String? { dayStart.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }
+    var ccDayDescription: String? { dayStart.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
 
     /// Contatori di un modello interpolati a mezzanotte di oggi (dai campioni orari).
     func designAtMidnight(_ id: Int) -> DesignCounts? {
