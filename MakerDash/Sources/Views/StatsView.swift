@@ -34,6 +34,7 @@ struct StatsView: View {
                 if let s = store.stats {
                     if s.pointsKnown == true { NavigationLink { PointsHistoryView() } label: { pointsCard(s) }.buttonStyle(.plain) } else { Text("Punti: accedi con questo account in Settings → Login per i punti").font(.caption).foregroundStyle(.secondary).padding() }
                     boostCard
+                    if !["kamy29", "mamy96"].contains(store.handle.lowercased()) { FriendDailyCard(handle: store.handle) }
                     if subs.hasProgram { SubscribersCard() }
                     LazyVGrid(columns: cols, spacing: 8) {
                         link("Followers", "person.2", .cyan, \.followers)
