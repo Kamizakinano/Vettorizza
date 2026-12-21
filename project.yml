@@ -7,6 +7,10 @@ targets:
   MakerDash:
     type: application
     platform: iOS
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
     sources: [MakerDash/Sources, MakerDash/Shared]
     dependencies:
       - target: MakerDashWidget
@@ -33,6 +37,10 @@ targets:
   MakerDashWidget:
     type: app-extension
     platform: iOS
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS:
+          enabled: 1
     sources: [MakerDashWidget, MakerDash/Shared]
     info:
       path: MakerDashWidget/Info.plist
