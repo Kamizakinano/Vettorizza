@@ -44,14 +44,20 @@ struct PointsHistoryView: View {
         }
         // Giorni in cui il saldo ha raggiunto un nuovo buono (ogni 524 pt): ricostruisco il saldo
         // partendo da quello attuale e tornando indietro movimento per movimento.
-        if let s = store.stats, s.pointsKnown == true {
-            var bal = s.pointsRegular + s.pointsExclusive
+        if let snap = store.snapshot, snap.latest.pointsKnown == true {
+            let s = snap.latest
+            // il saldo è quello dell'ultimo aggiornamento del profilo: aggiungo i movimenti arrivati dopo
+            let after = items.filter { ($0.date ?? .distantPast) > snap.updated }.reduce(0) { $0 + $1.change }
+            var bal = s.pointsRegular + s.pointsExclusive + after
+            var marks: [Date: Int] = [:], minBal = bal
             for b in items.sorted(by: { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }) {
                 let before = bal - b.change
                 let n = Int((bal / 524).rounded(.down)) - Int((before / 524).rounded(.down))
-                if n > 0, b.change > 0, let d = b.date, let st = cal.dateInterval(of: comp, for: d)?.start { map[st]?.vouchers += n }
-                bal = before
+                if n > 0, b.change > 0, let d = b.date, let st = cal.dateInterval(of: comp, for: d)?.start { marks[st, default: 0] += n }
+                bal = before; minBal = min(minBal, bal)
             }
+            // controllo: il saldo non può mai essere sotto zero; se succede i dati non tornano e non coloro nulla
+            if minBal >= -1 { for (k, n) in marks { map[k]?.vouchers = n } }
         }
         return map.values.sorted { $0.start > $1.start }
     }
