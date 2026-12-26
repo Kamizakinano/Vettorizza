@@ -26,7 +26,7 @@ struct PointsHistoryView: View {
     @State private var period = 0   // 0 giorno, 1 settimana, 2 mese
     @State private var loadingAll = false
 
-    struct Bucket: Identifiable { let start: Date; var income: Double; var expense: Double; var boosts: Int = 0; var boostPoints: Double = 0; var id: Date { start } }
+    struct Bucket: Identifiable { let start: Date; var income: Double; var expense: Double; var boosts: Int = 0; var boostPoints: Double = 0; var vouchers: Int = 0; var id: Date { start } }
 
     /// Giorni come MakerWorld (UTC).
     private static let utc: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; c.firstWeekday = 2; return c }()
@@ -41,6 +41,17 @@ struct PointsHistoryView: View {
             if b.change > 0 { x.income += b.change } else { x.expense += -b.change }
             if b.title == "Boost", b.change > 0 { x.boosts += 1; x.boostPoints += b.change }
             map[st] = x
+        }
+        // Giorni in cui il saldo ha raggiunto un nuovo buono (ogni 524 pt): ricostruisco il saldo
+        // partendo da quello attuale e tornando indietro movimento per movimento.
+        if let s = store.stats, s.pointsKnown == true {
+            var bal = s.pointsRegular + s.pointsExclusive
+            for b in items.sorted(by: { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }) {
+                let before = bal - b.change
+                let n = Int((bal / 524).rounded(.down)) - Int((before / 524).rounded(.down))
+                if n > 0, b.change > 0, let d = b.date, let st = cal.dateInterval(of: comp, for: d)?.start { map[st]?.vouchers += n }
+                bal = before
+            }
         }
         return map.values.sorted { $0.start > $1.start }
     }
@@ -77,7 +88,7 @@ struct PointsHistoryView: View {
                 let bs = buckets
                 if !bs.isEmpty {
                     Chart(Array(bs.prefix(period == 0 ? 14 : 12).reversed())) { b in
-                        BarMark(x: .value("P", label(b.start)), y: .value("Pt", b.income)).foregroundStyle(.green)
+                        BarMark(x: .value("P", label(b.start)), y: .value("Pt", b.income)).foregroundStyle(b.vouchers > 0 ? .purple : .green)
                         BarMark(x: .value("P", label(b.start)), y: .value("Pt", -b.expense)).foregroundStyle(.red)
                     }
                     .chartXAxis(.hidden)
@@ -90,14 +101,20 @@ struct PointsHistoryView: View {
                         if b.boosts > 0 {
                             Label("\(b.boosts)", systemImage: "bolt.fill").font(.subheadline.monospacedDigit()).foregroundStyle(.yellow)
                         }
+                        if b.vouchers > 0 {
+                            Image(systemName: "ticket.fill").font(.subheadline).foregroundStyle(.purple)
+                        }
                         Text("+\(b.income.formatted(.number.precision(.fractionLength(0...2))))")
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(.green)
+                            .font(.subheadline.monospacedDigit().weight(b.vouchers > 0 ? .bold : .regular))
+                            .foregroundStyle(b.vouchers > 0 ? .purple : .green)
                         if b.expense > 0 {
                             Text("−\(b.expense.formatted(.number.precision(.fractionLength(0...2))))")
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(.red)
                         }
                     }
                 }
+                Label("In viola i giorni in cui hai raggiunto i punti per un nuovo buono da 40 € (524 pt).", systemImage: "ticket.fill")
+                    .font(.caption2).foregroundStyle(.purple)
                 if loadingAll {
                     HStack { ProgressView(); Text("Carico tutto lo storico… \(items.count)/\(total)").font(.caption).foregroundStyle(.secondary) }
                 }
