@@ -39,7 +39,7 @@ struct RootView: View {
             VouchersView().tabItem { Label("Buoni", systemImage: "ticket") }.tag(4)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
-        .onAppear { tab = store.defaultTab == 0 ? 1 : store.defaultTab }
+        .onAppear { tab = store.defaultTab == 0 ? 1 : store.defaultTab; SigningExpiry.schedule() }
         .alert(item: $store.voucherPopup) { v in
             Alert(title: Text("🎟 Buono disponibile"),
                   message: Text("\(v.handle) può riscattare \(v.cards) buon\(v.cards == 1 ? "o" : "i") da 40 € (\((v.cards * 524).formatted()) pt su MakerWorld)."),

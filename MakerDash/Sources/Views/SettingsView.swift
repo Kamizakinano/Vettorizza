@@ -90,6 +90,10 @@ struct SettingsView: View {
                 Section {
                     Text("MakerDash versione \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")")
                         .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    if let exp = SigningExpiry.date {
+                        Text("Firma valida fino a \(exp.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))")
+                            .font(.caption).foregroundStyle(exp.timeIntervalSinceNow < 2 * 86400 ? .orange : .secondary).frame(maxWidth: .infinity)
+                    }
                 }.listRowBackground(Color.clear)
             }
             .navigationTitle("Settings")
